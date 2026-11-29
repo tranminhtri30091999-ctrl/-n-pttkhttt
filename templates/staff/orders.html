@@ -133,11 +133,16 @@
 
       const canApprove = order.status === 'pending';
       const canCancel = order.status !== 'cancelled';
+      // Hóa đơn chỉ lưu trữ cho đơn đã duyệt (trang Hoá đơn lọc theo duyệt).
+      const canPrint = order.status === 'approved';
 
       return `
         <tr>
           <td class="order-id">${order.id}</td>
-          <td class="customer-cell">${escapeHtml(order.customer)}</td>
+          <td class="customer-cell">
+            ${escapeHtml(order.customer)}
+            ${order.receiver ? `<span class="receiver-note">${escapeHtml(order.receiver.name)} · ${escapeHtml(order.receiver.phone)}<br>${escapeHtml(order.receiver.address)}</span>` : ''}
+          </td>
           <td><div class="items-list">${items}</div></td>
           <td class="money">${money(order.total)}</td>
           <td><span class="badge badge-${order.status}">${escapeHtml(order.status_label)}</span></td>
@@ -147,7 +152,7 @@
                       onclick="approveOrder(${order.id})">Duyệt</button>
               <button class="btn btn-cancel" ${canCancel ? '' : 'disabled'}
                       onclick="cancelOrder(${order.id})">Huỷ</button>
-              <button class="btn btn-print"
+              <button class="btn btn-print" ${canPrint ? '' : 'disabled'}
                       onclick="printInvoice(${order.id})">In hoá đơn</button>
             </div>
           </td>

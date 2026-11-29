@@ -56,7 +56,10 @@
           return;
         }
         localStorage.setItem('milkyLeafRole', data.user.role);
-        window.location.href = 'index.html';
+        // Quay lại trang cần tới sau khi đăng nhập (chỉ nhận đường dẫn nội bộ).
+        const next = new URLSearchParams(window.location.search).get('next');
+        const internal = next && next.startsWith('/') && !next.startsWith('//');
+        window.location.href = internal ? next : 'index.html';
       } catch (error) {
         alert('Không kết nối được backend. Hãy chạy python app.py và mở http://127.0.0.1:5000/client/login.html');
       }

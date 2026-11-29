@@ -18,10 +18,24 @@ def _migrate(conn):
     order_cols = {row[1] for row in conn.execute("PRAGMA table_info(orders)")}
     if "approved_at" not in order_cols:
         conn.execute("ALTER TABLE orders ADD COLUMN approved_at TEXT")
+    for column in ("receiver_name", "receiver_phone", "receiver_address"):
+        if column not in order_cols:
+            conn.execute(f"ALTER TABLE orders ADD COLUMN {column} TEXT")
 
     product_cols = {row[1] for row in conn.execute("PRAGMA table_info(products)")}
     if "image_url" not in product_cols:
         conn.execute("ALTER TABLE products ADD COLUMN image_url TEXT DEFAULT ''")
+
+    # Hóa đơn đi theo đơn đã duyệt: bù cho các đơn duyệt chưa phát hành hóa đơn.
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO invoices (order_id, issued_at)
+        SELECT o.id, COALESCE(o.approved_at, datetime('now', 'localtime'))
+          FROM orders o
+         WHERE o.status = 'approved'
+           AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.order_id = o.id)
+        """
+    )
 
 
 def init_db():
