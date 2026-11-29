@@ -27,42 +27,39 @@
       </div>
 
       <form class="filter-bar" action="storeproduct.html" method="get">
-        <input type="search" name="q" placeholder="Tìm theo tên sản phẩm" />
-        <input type="number" name="min_price" placeholder="Giá từ" min="0" />
-        <input type="number" name="max_price" placeholder="Giá đến" min="0" />
+        <input type="search" name="q" placeholder="Tìm theo tên sản phẩm"
+               value="{{ filters.q }}" />
+        <input type="number" name="min_price" placeholder="Giá từ" min="0"
+               value="{{ filters.min_price }}" />
+        <input type="number" name="max_price" placeholder="Giá đến" min="0"
+               value="{{ filters.max_price }}" />
         <button class="btn btn-primary" type="submit">Lọc</button>
       </form>
 
+      {% if products %}
       <div class="product-grid">
+        {% for product in products %}
         <article class="product-card">
-          <div class="product-image tea-1">🧋</div>
-          <h3>Trà sữa trân châu</h3>
-          <p class="price">45.000đ</p>
-          <p class="stock">Còn 24 ly</p>
-          <a class="btn btn-small" href="checkout.html">Mua ngay</a>
+          <div class="product-image tea-{{ loop.index0 % 4 + 1 }}">
+            {% if product.image_url %}
+            <img src="{{ product.image_url }}" alt="{{ product.name }}" />
+            {% else %}🧋{% endif %}
+          </div>
+          <h3>{{ product.name }}</h3>
+          <p class="price">{{ '{:,.0f}'.format(product.price).replace(',', '.') }}đ</p>
+          <p class="stock">Còn {{ product.stock }} ly</p>
+          <button class="btn btn-small" type="button"
+                  onclick="addToCart({{ product.id }}, this)">Mua ngay</button>
         </article>
-        <article class="product-card">
-          <div class="product-image tea-2">🧋</div>
-          <h3>Trà sữa matcha</h3>
-          <p class="price">50.000đ</p>
-          <p class="stock">Còn 18 ly</p>
-          <a class="btn btn-small" href="checkout.html">Mua ngay</a>
-        </article>
-        <article class="product-card">
-          <div class="product-image tea-3">🧋</div>
-          <h3>Trà sữa khoai môn</h3>
-          <p class="price">48.000đ</p>
-          <p class="stock">Còn 12 ly</p>
-          <a class="btn btn-small" href="checkout.html">Mua ngay</a>
-        </article>
-        <article class="product-card">
-          <div class="product-image tea-4">🧋</div>
-          <h3>Trà sữa chocolate</h3>
-          <p class="price">52.000đ</p>
-          <p class="stock">Còn 9 ly</p>
-          <a class="btn btn-small" href="checkout.html">Mua ngay</a>
-        </article>
+        {% endfor %}
       </div>
+      {% else %}
+      <div class="grid-empty">
+        <strong>Không có sản phẩm nào phù hợp.</strong>
+        <p>Chỉ sản phẩm còn tồn kho mới được hiển thị. Thử xóa bớt bộ lọc nhé.</p>
+        <a class="btn btn-small" href="storeproduct.html">Xóa bộ lọc</a>
+      </div>
+      {% endif %}
     </section>
   </main>
 

@@ -232,3 +232,173 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- Trang hóa đơn & báo cáo (bills.html / dashboard.html) ---------- */
+
+.kpi-grid-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.panel-note {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-left: 0.35rem;
+}
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.data-compact {
+  min-width: 380px;
+}
+
+/* Biểu đồ cột doanh thu (CSS thuần). */
+.revenue-chart {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+
+.chart-y {
+  height: 230px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.chart-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.chart-plot {
+  position: relative;
+  height: 230px;
+}
+
+.chart-gridlines {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.chart-gridlines i {
+  border-top: 1px dashed var(--border);
+}
+
+.chart-bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.bar-col {
+  flex: 1 1 0;
+  min-width: 5px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bar-fill {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, #e8a76b, var(--accent));
+  transition: background 0.15s;
+}
+
+.bar-fill:hover {
+  background: var(--brand);
+}
+
+.chart-x {
+  display: flex;
+  gap: 4px;
+  margin-top: 0.5rem;
+}
+
+.chart-x span {
+  flex: 1 1 0;
+  min-width: 5px;
+  text-align: center;
+  font-size: 0.7rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+/* Thanh xếp hạng trong bảng sản phẩm bán chạy. */
+.rank-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #f1e6dc;
+  overflow: hidden;
+  margin-top: 0.35rem;
+}
+
+.rank-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+/* Danh sách cảnh báo tồn kho. */
+.low-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.low-list .empty-row {
+  margin: 0;
+}
+
+.low-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 0.8rem;
+  background: #fdf9f5;
+}
+
+.low-name {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+@media (max-width: 1100px) {
+  .kpi-grid-4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .panel-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 860px) {
+  .kpi-grid-4 {
+    grid-template-columns: 1fr;
+  }
+}

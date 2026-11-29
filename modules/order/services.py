@@ -37,6 +37,7 @@ def list_orders(search="", date_from="", date_to=""):
         rows = db.execute(
             f"""
             SELECT o.id, o.customer_id, o.status, o.total, o.created_at,
+                   o.receiver_name, o.receiver_phone, o.receiver_address,
                    u.username AS customer
               FROM orders o
               LEFT JOIN users u ON u.id = o.customer_id
@@ -66,6 +67,16 @@ def list_orders(search="", date_from="", date_to=""):
                     "status_label": STATUS_LABELS.get(row["status"], row["status"]),
                     "total": row["total"],
                     "created_at": row["created_at"],
+                    # Thông tin người nhận do khách nhập khi đặt hàng.
+                    "receiver": (
+                        {
+                            "name": row["receiver_name"],
+                            "phone": row["receiver_phone"],
+                            "address": row["receiver_address"],
+                        }
+                        if row["receiver_name"]
+                        else None
+                    ),
                     "items": [
                         {"name": item["name"], "quantity": item["quantity"]}
                         for item in items
@@ -114,6 +125,12 @@ def approve_order(order_id):
         db.execute(
             "UPDATE orders SET status = 'approved',"
             " approved_at = datetime('now', 'localtime') WHERE id = ?",
+            (order_id,),
+        )
+        # Duyệt đơn = phát hành hóa đơn: trang Hóa đơn & Lưu trữ sẽ đủ đơn đã duyệt.
+        db.execute(
+            "INSERT OR IGNORE INTO invoices (order_id, issued_at)"
+            " VALUES (?, datetime('now', 'localtime'))",
             (order_id,),
         )
         db.commit()

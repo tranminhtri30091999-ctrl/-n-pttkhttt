@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Milky Leaf - Thanh toán</title>
+  <title>Milky Leaf - Giỏ hàng</title>
   <link rel="stylesheet" href="../../static/css/client.css" />
 </head>
 <body>
@@ -21,28 +21,231 @@
 
   <main>
     <section class="section checkout">
-      <h1>Thanh toán / Đặt hàng</h1>
-      <form class="checkout-form">
+      <h1>Giỏ hàng</h1>
+      <p class="checkout-sub">Kiểm tra số lượng, rồi bấm <b>Đồng ý mua hàng</b>.</p>
+
+      <!-- Danh sách sản phẩm khách đang đặt -->
+      <div class="cart-list" id="cart-list">
+        <p class="cart-loading">Đang tải giỏ hàng...</p>
+      </div>
+
+      <!-- Tổng tiền + nút đặt hàng -->
+      <div class="cart-summary" id="cart-summary" hidden>
+        <span>Tổng cộng</span>
+        <strong id="cart-subtotal">0đ</strong>
+      </div>
+      <div class="cart-actions" id="cart-actions" hidden>
+        <button class="btn btn-primary" id="order-btn" type="button">
+          Đồng ý mua hàng
+        </button>
+      </div>
+
+      <!-- Thông báo đặt thành công -->
+      <div class="order-success" id="order-success" hidden>
+        <h2>Đặt hàng thành công 🎉</h2>
+        <p id="order-success-text"></p>
+        <a class="btn btn-primary" href="storeproduct.html">Tiếp tục mua sắm</a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dialog nhập thông tin nhận hàng -->
+  <div class="modal-overlay" id="order-modal" hidden>
+    <div class="order-dialog" role="dialog" aria-modal="true"
+         aria-labelledby="dialog-title">
+      <h2 id="dialog-title">Thông tin nhận hàng</h2>
+      <p class="dialog-total">Tổng cộng: <strong id="dialog-total">0đ</strong></p>
+      <form class="order-form" id="order-form">
         <label>
           Họ và tên
-          <input type="text" name="name" required />
+          <input type="text" name="name" required maxlength="100"
+                 autocomplete="name" />
         </label>
         <label>
           Số điện thoại
-          <input type="tel" name="phone" required />
+          <input type="tel" name="phone" required maxlength="20"
+                 autocomplete="tel" />
         </label>
         <label>
           Địa chỉ giao hàng
-          <textarea name="address" rows="3" required></textarea>
+          <textarea name="address" rows="3" required maxlength="300"
+                    autocomplete="street-address"></textarea>
         </label>
-        <button class="btn btn-primary" type="submit">Xác nhận đặt hàng</button>
+        <div class="dialog-actions">
+          <button class="btn btn-primary" type="submit">Xác nhận đặt hàng</button>
+          <button class="btn btn-secondary" type="button" id="dialog-cancel">Hủy</button>
+        </div>
       </form>
-    </section>
-  </main>
+    </div>
+  </div>
 
   <footer class="site-footer">
     <p>© 2026 Milky Leaf. All rights reserved.</p>
   </footer>
   <script src="../../static/js/client.js"></script>
+  <script>
+    const cartList = document.getElementById('cart-list');
+    const cartSummary = document.getElementById('cart-summary');
+    const cartActions = document.getElementById('cart-actions');
+    const cartSubtotal = document.getElementById('cart-subtotal');
+    const orderSuccess = document.getElementById('order-success');
+    const orderModal = document.getElementById('order-modal');
+    const orderForm = document.getElementById('order-form');
+    const dialogTotal = document.getElementById('dialog-total');
+
+    const money = (value) =>
+      new Intl.NumberFormat('vi-VN').format(value) + 'đ';
+
+    const escapeHtml = (value) =>
+      String(value).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+
+    let subtotalValue = 0;
+
+    function rowHtml(item) {
+      return `
+        <div class="cart-row" data-id="${item.id}">
+          <div class="cart-info">
+            <strong>${escapeHtml(item.name)}</strong>
+            <span class="cart-unit">${money(item.price)} / ly</span>
+          </div>
+          <div class="qty-controls">
+            <button class="qty-btn" type="button" data-action="dec"
+                    aria-label="Giảm số lượng">−</button>
+            <span class="qty-value">${item.quantity}</span>
+            <button class="qty-btn" type="button" data-action="inc"
+                    aria-label="Tăng số lượng">+</button>
+          </div>
+          <div class="cart-line-total">${money(item.line_total)}</div>
+          <button class="cart-remove" type="button" data-action="remove">Xóa</button>
+        </div>`;
+    }
+
+    function renderCart(data) {
+      if (!data.items.length) {
+        cartList.innerHTML = `
+          <div class="cart-empty">
+            <strong>Giỏ hàng đang trống.</strong>
+            <p>Chọn sản phẩm tại trang Sản phẩm để thêm vào giỏ.</p>
+            <a class="btn btn-small cart-empty-link" href="storeproduct.html">
+              Xem sản phẩm
+            </a>
+          </div>`;
+        cartSummary.hidden = true;
+        cartActions.hidden = true;
+        refreshCartBadge();
+        return;
+      }
+
+      cartList.innerHTML = data.items.map(rowHtml).join('');
+      subtotalValue = data.subtotal;
+      cartSubtotal.textContent = money(data.subtotal);
+      cartSummary.hidden = false;
+      cartActions.hidden = false;
+      refreshCartBadge();
+    }
+
+    async function loadCart() {
+      try {
+        const data = await api('/client/api/cart');
+        if (!data.ok) throw new Error(data.error || 'Không tải được giỏ hàng');
+        renderCart(data);
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          cartList.innerHTML =
+            `<p class="cart-loading">${escapeHtml(error.message)}</p>`;
+        }
+      }
+    }
+
+    async function updateQuantity(productId, quantity) {
+      try {
+        const data = await api('/client/api/cart/' + productId, {
+          method: 'PUT',
+          body: JSON.stringify({ quantity: quantity })
+        });
+        if (!data.ok) { alert(data.error || 'Cập nhật thất bại'); return; }
+        renderCart(data);
+      } catch (error) { /* redirect handled in api() */ }
+    }
+
+    async function removeItem(productId) {
+      try {
+        const data = await api('/client/api/cart/' + productId, {
+          method: 'DELETE'
+        });
+        if (!data.ok) { alert(data.error || 'Xóa thất bại'); return; }
+        renderCart(data);
+      } catch (error) { /* redirect handled in api() */ }
+    }
+
+    cartList.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-action]');
+      if (!button) return;
+      const row = button.closest('.cart-row');
+      if (!row) return;
+      const productId = Number(row.dataset.id);
+      const quantity = Number(row.querySelector('.qty-value').textContent);
+
+      if (button.dataset.action === 'inc') updateQuantity(productId, quantity + 1);
+      if (button.dataset.action === 'dec') updateQuantity(productId, quantity - 1);
+      if (button.dataset.action === 'remove') {
+        if (confirm('Xóa sản phẩm này khỏi giỏ hàng?')) {
+          removeItem(productId);
+        }
+      }
+    });
+
+    // Mở dialog nhập thông tin nhận hàng.
+    document.getElementById('order-btn').addEventListener('click', () => {
+      dialogTotal.textContent = money(subtotalValue);
+      orderModal.hidden = false;
+      orderForm.elements.name.focus();
+    });
+
+    function closeDialog() {
+      orderModal.hidden = true;
+    }
+
+    document.getElementById('dialog-cancel').addEventListener('click', closeDialog);
+    orderModal.addEventListener('click', (event) => {
+      if (event.target === orderModal) closeDialog();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !orderModal.hidden) closeDialog();
+    });
+
+    // Gửi đơn hàng: tên / SĐT / địa chỉ từ dialog.
+    orderForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const data = await api('/client/api/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: orderForm.elements.name.value,
+            phone: orderForm.elements.phone.value,
+            address: orderForm.elements.address.value
+          })
+        });
+        if (!data.ok) {
+          alert(data.error || 'Đặt hàng thất bại');
+          return;
+        }
+        closeDialog();
+        cartList.hidden = true;
+        cartSummary.hidden = true;
+        cartActions.hidden = true;
+        document.getElementById('order-success-text').textContent =
+          'Đơn hàng #' + data.order.id + ' đã được ghi nhận, tổng cộng '
+          + money(data.order.total) + '. Nhân viên sẽ duyệt và giao cho bạn.';
+        orderSuccess.hidden = false;
+        orderSuccess.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        refreshCartBadge();
+      } catch (error) { /* redirect handled in api() */ }
+    });
+
+    loadCart();
+  </script>
 </body>
 </html>

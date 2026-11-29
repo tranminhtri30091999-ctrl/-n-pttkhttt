@@ -5,30 +5,132 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Milky Leaf - Thống kê</title>
   <link rel="stylesheet" href="/static/css/admin.css" />
+  <link rel="stylesheet" href="/static/css/staff.css" />
 </head>
 <body class="admin">
   <!-- Cột điều hướng cố định (sidebar luôn hiển thị) -->
   {% include 'staff/_sidebar.html' %}
 
-  <!-- Nội dung tương ứng với mục đang chọn -->
   <main class="admin-main">
+    <!-- Header & bộ lọc khoảng ngày -->
     <header class="page-head">
       <div>
         <h1>Thống kê &amp; Báo cáo</h1>
-        <p>Bảng điều khiển: duyệt/hủy đơn, hóa đơn, báo cáo, sản phẩm.</p>
+        <p>Doanh thu, sản phẩm bán chạy và cảnh báo tồn kho.</p>
+      </div>
+      <div class="toolbar">
+        <div class="date-range">
+          <svg class="icon-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span class="dr-label">Từ ngày</span>
+          <input type="date" id="date-from" aria-label="Từ ngày" />
+          <span class="dr-arrow">&rarr;</span>
+          <span class="dr-label">Đến ngày</span>
+          <input type="date" id="date-to" aria-label="Đến ngày" />
+        </div>
       </div>
     </header>
 
+    <!-- Khối chỉ số tổng quan -->
+    <section class="kpi-grid kpi-grid-4" aria-label="Chỉ số tổng quan">
+      <div class="kpi-card">
+        <span class="kpi-label">Doanh thu trong kỳ</span>
+        <strong class="kpi-value" id="kpi-revenue">0Đ</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Đơn hàng trong kỳ</span>
+        <strong class="kpi-value" id="kpi-orders">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Đơn chờ duyệt</span>
+        <strong class="kpi-value" id="kpi-pending">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Khách hàng</span>
+        <strong class="kpi-value" id="kpi-customers">0</strong>
+      </div>
+    </section>
+
+    <!-- Biểu đồ doanh thu theo ngày (CSS thuần, không thư viện ngoài) -->
     <section class="panel">
-      <h2>Nội dung trang</h2>
-      <div class="empty-state">
-        <strong>Khu vực này đang chờ TV5 cập nhật.</strong>
-        <p>Chức năng thống kê doanh thu sẽ hiển thị tại đây.</p>
+      <h2>Doanh thu theo ngày <span class="panel-note" id="chart-range"></span></h2>
+      <div class="revenue-chart">
+        <div class="chart-y" id="chart-y"></div>
+        <div class="chart-main">
+          <div class="chart-plot">
+            <div class="chart-gridlines" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="chart-bars" id="chart-bars"></div>
+          </div>
+          <div class="chart-x" id="chart-x" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hai bảng phụ: sản phẩm bán chạy & tồn kho thấp -->
+    <section class="panel-grid">
+      <div class="panel">
+        <h2>Sản phẩm bán chạy</h2>
+        <div class="table-scroll">
+          <table class="data data-compact">
+            <thead>
+              <tr>
+                <th>Sản phẩm</th>
+                <th>Đã bán</th>
+                <th>Doanh thu</th>
+              </tr>
+            </thead>
+            <tbody id="top-body">
+              <tr><td class="empty-row" colspan="3">Đang tải dữ liệu...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 id="low-title">Sắp hết hàng</h2>
+        <div class="low-list" id="low-list">
+          <p class="empty-row">Đang tải dữ liệu...</p>
+        </div>
       </div>
     </section>
   </main>
 
   <script>
+    const topBody = document.getElementById('top-body');
+    const lowList = document.getElementById('low-list');
+    const chartBars = document.getElementById('chart-bars');
+    const chartX = document.getElementById('chart-x');
+    const chartY = document.getElementById('chart-y');
+    const dateFrom = document.getElementById('date-from');
+    const dateTo = document.getElementById('date-to');
+
+    const money = (value) =>
+      new Intl.NumberFormat('vi-VN').format(value) + 'Đ';
+
+    const shortMoney = (value) => {
+      if (value >= 1000000) {
+        return (value / 1000000).toFixed(value >= 10000000 ? 0 : 1) + ' tr';
+      }
+      if (value >= 1000) return Math.round(value / 1000) + 'k';
+      return String(value);
+    };
+
+    const escapeHtml = (value) =>
+      String(value).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+
+    const toIsoDate = (date) => {
+      const pad = (n) => String(n).padStart(2, '0');
+      return date.getFullYear() + '-' + pad(date.getMonth() + 1)
+        + '-' + pad(date.getDate());
+    };
+
     async function api(url, options) {
       const res = await fetch(url, Object.assign(
         { credentials: 'same-origin' }, options || {}
@@ -49,12 +151,118 @@
       } catch (error) { /* redirect handled in api() */ }
     }
 
+    function renderChart(series) {
+      const max = Math.max.apply(null, series.map((d) => d.revenue).concat([0]));
+      const top = max > 0 ? max : 1;
+      const step = Math.max(1, Math.ceil(series.length / 8));
+
+      chartY.innerHTML = [top, top / 2, 0]
+        .map((value) => `<span>${shortMoney(Math.round(value))}</span>`)
+        .join('');
+
+      chartBars.innerHTML = series.map((day) => {
+        const height = (day.revenue / top) * 100;
+        const label = day.date.slice(8) + '/' + day.date.slice(5, 7);
+        return `<div class="bar-col">
+          <div class="bar-fill" style="height:${height}%"
+               title="${label}: ${money(day.revenue)}"></div>
+        </div>`;
+      }).join('');
+
+      chartX.innerHTML = series.map((day, index) => {
+        const show = index % step === 0 || index === series.length - 1;
+        const label = day.date.slice(8) + '/' + day.date.slice(5, 7);
+        return `<span>${show ? label : ''}</span>`;
+      }).join('');
+    }
+
+    function renderTopProducts(products) {
+      if (!products.length) {
+        topBody.innerHTML =
+          '<tr><td class="empty-row" colspan="3">Chưa có sản phẩm nào được duyệt trong kỳ.</td></tr>';
+        return;
+      }
+      const maxQty = Math.max.apply(null, products.map((p) => p.quantity));
+      topBody.innerHTML = products.map((product, index) => `
+        <tr>
+          <td>
+            <div class="product-name-cell">
+              <strong>${index + 1}. ${escapeHtml(product.name)}</strong>
+              <div class="rank-bar"><i style="width:${(product.quantity / maxQty) * 100}%"></i></div>
+            </div>
+          </td>
+          <td><b>${product.quantity}</b></td>
+          <td class="money">${money(product.revenue)}</td>
+        </tr>`).join('');
+    }
+
+    function renderLowStock(products, threshold) {
+      document.getElementById('low-title').textContent =
+        'Sắp hết hàng (tồn kho ≤ ' + threshold + ')';
+      if (!products.length) {
+        lowList.innerHTML = '<p class="empty-row">Không có sản phẩm nào sắp hết hàng.</p>';
+        return;
+      }
+      lowList.innerHTML = products.map((product) => {
+        const cls = product.stock === 0 ? 'badge-stock-out'
+          : product.stock <= Math.ceil(threshold / 2) ? 'badge-stock-low'
+          : 'badge-stock-ok';
+        const label = product.stock === 0 ? 'Hết hàng'
+          : product.stock <= Math.ceil(threshold / 2) ? 'Sắp hết' : 'Còn hàng';
+        return `<div class="low-item">
+          <span class="low-name">${escapeHtml(product.name)}</span>
+          <span class="badge ${cls}">${product.stock} ly · ${label}</span>
+        </div>`;
+      }).join('');
+    }
+
+    async function loadDashboard() {
+      const params = new URLSearchParams();
+      if (dateFrom.value) params.set('from', dateFrom.value);
+      if (dateTo.value) params.set('to', dateTo.value);
+
+      try {
+        const data = await api('/staff/api/dashboard?' + params.toString());
+        if (!data.ok) throw new Error(data.error || 'Không tải được báo cáo');
+
+        document.getElementById('kpi-revenue').textContent =
+          money(data.kpis.revenue);
+        document.getElementById('kpi-orders').textContent = data.kpis.orders;
+        document.getElementById('kpi-pending').textContent = data.kpis.pending;
+        document.getElementById('kpi-customers').textContent =
+          data.kpis.customers;
+        document.getElementById('chart-range').textContent =
+          '(' + data.range.from + ' → ' + data.range.to + ')';
+
+        renderChart(data.revenue_by_day);
+        renderTopProducts(data.top_products);
+        renderLowStock(data.low_stock, data.low_stock_threshold);
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          topBody.innerHTML =
+            `<tr><td class="empty-row" colspan="3">${escapeHtml(error.message)}</td></tr>`;
+          lowList.innerHTML = `<p class="empty-row">${escapeHtml(error.message)}</p>`;
+        }
+      }
+    }
+
+    dateFrom.addEventListener('change', loadDashboard);
+    dateTo.addEventListener('change', loadDashboard);
+
     async function logout() {
       await fetch('/admin/logout', { method: 'POST', credentials: 'same-origin' });
       window.location.href = '/client/login.html';
     }
 
+    // Mặc định 7 ngày gần nhất.
+    const today = new Date();
+    const weekAgo = new Date(today);
+    weekAgo.setDate(today.getDate() - 6);
+    dateTo.value = toIsoDate(today);
+    dateFrom.value = toIsoDate(weekAgo);
+
     loadWho();
+    loadDashboard();
   </script>
 </body>
 </html>

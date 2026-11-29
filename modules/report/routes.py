@@ -21,4 +21,28 @@ def dashboard_page():
 @report_bp.route("/api/orders/<int:order_id>/invoice", methods=["POST"])
 @role_required("staff", "admin")
 def create_invoice(order_id):
-    return jsonify(services.create_invoice(order_id))
+    result = services.create_invoice(order_id)
+    if not result.get("ok"):
+        return jsonify(result), 400
+    return jsonify(result)
+
+
+@report_bp.route("/api/invoices", methods=["GET"])
+@role_required("staff", "admin")
+def list_invoices():
+    result = services.list_invoices(
+        search=request.args.get("search", ""),
+        date_from=request.args.get("from", ""),
+        date_to=request.args.get("to", ""),
+    )
+    return jsonify(result)
+
+
+@report_bp.route("/api/dashboard", methods=["GET"])
+@role_required("staff", "admin")
+def dashboard_stats():
+    result = services.dashboard_stats(
+        date_from=request.args.get("from", ""),
+        date_to=request.args.get("to", ""),
+    )
+    return jsonify(result)

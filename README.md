@@ -40,10 +40,10 @@ he-thong-ban-hang/
 │   │   └── users.html         # Trang Quản lý tài khoản (sidebar + thêm/sửa/xóa user)
 │   ├── staff/                 # Giao diện dành cho Nhân viên bán hàng
 │   │   ├── _sidebar.html      # Cột điều hướng dùng chung (sidebar luôn hiển thị)
-│   │   ├── products.html      # TV2: Màn hình CRUD sản phẩm (đang cập nhật)
+│   │   ├── products.html      # TV2: Màn hình CRUD sản phẩm (đã hoàn thiện)
 │   │   ├── orders.html        # Trang Quản trị bán hàng (sidebar + duyệt/huỷ/in đơn)
-│   │   ├── bills.html         # TV5: Màn hình hóa đơn (đang cập nhật)
-│   │   └── dashboard.html     # TV5: Màn hình báo cáo doanh thu (đang cập nhật)
+│   │   ├── bills.html         # TV5: Màn hình hóa đơn (xem/in theo kỳ)
+│   │   └── dashboard.html     # TV5: Màn hình báo cáo doanh thu (KPI + biểu đồ)
 │   └── client/                # TV3: Giao diện người mua hàng
 │       ├── index.html         # Trang danh mục & bộ lọc
 │       └── checkout.html      # Trang thanh toán / đặt hàng

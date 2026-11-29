@@ -5,30 +5,110 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Milky Leaf - Hoá đơn</title>
   <link rel="stylesheet" href="/static/css/admin.css" />
+  <link rel="stylesheet" href="/static/css/staff.css" />
 </head>
 <body class="admin">
   <!-- Cột điều hướng cố định (sidebar luôn hiển thị) -->
   {% include 'staff/_sidebar.html' %}
 
-  <!-- Nội dung tương ứng với mục đang chọn -->
   <main class="admin-main">
+    <!-- Header & công cụ lọc -->
     <header class="page-head">
       <div>
         <h1>Hoá đơn &amp; Lưu trữ</h1>
         <p>Xem và in hóa đơn theo thời điểm tùy chọn.</p>
       </div>
+      <div class="toolbar">
+        <div class="date-range">
+          <svg class="icon-cal" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2"></rect>
+            <line x1="16" y1="2" x2="16" y2="6"></line>
+            <line x1="8" y1="2" x2="8" y2="6"></line>
+            <line x1="3" y1="10" x2="21" y2="10"></line>
+          </svg>
+          <span class="dr-label">Từ ngày</span>
+          <input type="date" id="date-from" aria-label="Từ ngày" />
+          <span class="dr-arrow">&rarr;</span>
+          <span class="dr-label">Đến ngày</span>
+          <input type="date" id="date-to" aria-label="Đến ngày" />
+        </div>
+        <div class="search-box">
+          <svg class="icon-search" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" id="search-input" placeholder="Search"
+                 aria-label="Tìm kiếm hóa đơn" />
+        </div>
+      </div>
     </header>
 
+    <!-- Khối chỉ số tổng quan -->
+    <section class="kpi-grid" aria-label="Chỉ số hóa đơn">
+      <div class="kpi-card">
+        <span class="kpi-label">Hóa đơn trong kỳ</span>
+        <strong class="kpi-value" id="kpi-count">0</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Tổng tiền trong kỳ</span>
+        <strong class="kpi-value" id="kpi-revenue">0Đ</strong>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Tổng số hóa đơn</span>
+        <strong class="kpi-value" id="kpi-all">0</strong>
+      </div>
+    </section>
+
+    <!-- Bảng hóa đơn -->
     <section class="panel">
-      <h2>Nội dung trang</h2>
-      <div class="empty-state">
-        <strong>Khu vực này đang chờ TV5 cập nhật.</strong>
-        <p>Chức năng xem / in hóa đơn sẽ hiển thị tại đây.</p>
+      <h2>Danh sách hóa đơn</h2>
+      <div class="table-scroll">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Mã HĐ</th>
+              <th>Mã đơn</th>
+              <th>Khách hàng</th>
+              <th>Thời gian phát hành</th>
+              <th>Số mặt hàng</th>
+              <th>Tổng tiền</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="bills-body">
+            <tr>
+              <td class="empty-row" colspan="7">Đang tải dữ liệu...</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </main>
 
+  <!-- Modal xem trước / in chứng từ phiếu thanh toán -->
+  <div class="modal-overlay" id="invoice-modal" hidden>
+    <div class="invoice-sheet" id="invoice-sheet" role="dialog"
+         aria-modal="true" aria-label="Xem trước hóa đơn"></div>
+  </div>
+
   <script>
+    const billsBody = document.getElementById('bills-body');
+    const searchInput = document.getElementById('search-input');
+    const dateFrom = document.getElementById('date-from');
+    const dateTo = document.getElementById('date-to');
+    const invoiceModal = document.getElementById('invoice-modal');
+    const invoiceSheet = document.getElementById('invoice-sheet');
+
+    const money = (value) =>
+      new Intl.NumberFormat('vi-VN').format(value) + 'Đ';
+
+    const escapeHtml = (value) =>
+      String(value).replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+
     async function api(url, options) {
       const res = await fetch(url, Object.assign(
         { credentials: 'same-origin' }, options || {}
@@ -49,12 +129,130 @@
       } catch (error) { /* redirect handled in api() */ }
     }
 
+    let invoicesCache = [];
+
+    function rowHtml(invoice) {
+      return `
+        <tr>
+          <td class="order-id">HD${invoice.id}</td>
+          <td class="order-id">#${invoice.order_id}</td>
+          <td class="customer-cell">${escapeHtml(invoice.customer)}</td>
+          <td>${escapeHtml(invoice.issued_at)}</td>
+          <td>${invoice.items.length}</td>
+          <td class="money">${money(invoice.total)}</td>
+          <td>
+            <div class="row-actions">
+              <button class="btn btn-print"
+                      onclick="openInvoice(${invoice.id})">Xem / In</button>
+            </div>
+          </td>
+        </tr>`;
+    }
+
+    async function loadInvoices() {
+      const params = new URLSearchParams();
+      const search = searchInput.value.trim();
+      if (search) params.set('search', search);
+      if (dateFrom.value) params.set('from', dateFrom.value);
+      if (dateTo.value) params.set('to', dateTo.value);
+
+      try {
+        const data = await api('/staff/api/invoices?' + params.toString());
+        if (!data.ok) throw new Error(data.error || 'Không tải được hóa đơn');
+        invoicesCache = data.invoices;
+
+        document.getElementById('kpi-count').textContent = data.kpis.count;
+        document.getElementById('kpi-revenue').textContent =
+          money(data.kpis.revenue);
+        document.getElementById('kpi-all').textContent = data.kpis.all_count;
+
+        if (!data.invoices.length) {
+          billsBody.innerHTML =
+            '<tr><td class="empty-row" colspan="7">Chưa có hóa đơn nào khớp bộ lọc.' +
+            ' Chỉ đơn hàng đã duyệt mới được phát hành hóa đơn' +
+            ' (dùng "In hoá đơn" tại trang Quản lý đơn hàng sau khi duyệt).</td></tr>';
+          return;
+        }
+        billsBody.innerHTML = data.invoices.map(rowHtml).join('');
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          billsBody.innerHTML =
+            `<tr><td class="empty-row" colspan="7">${escapeHtml(error.message)}</td></tr>`;
+        }
+      }
+    }
+
+    function renderInvoice(inv) {
+      const rows = inv.items.map((item) => `
+        <tr>
+          <td>${escapeHtml(item.name)}</td>
+          <td>x${item.quantity}</td>
+          <td>${money(item.price * item.quantity)}</td>
+        </tr>`).join('');
+
+      invoiceSheet.innerHTML = `
+        <div class="inv-head">
+          <h3>MILKY LEAF</h3>
+          <p>Phiếu thanh toán</p>
+        </div>
+        <div class="inv-meta">
+          <div><span>Mã hóa đơn</span><b>HD${inv.id}</b></div>
+          <div><span>Mã đơn</span><b>#${inv.order_id}</b></div>
+          <div><span>Khách hàng</span><b>${escapeHtml(inv.customer)}</b></div>
+          <div><span>Thời gian</span><b>${escapeHtml(inv.issued_at)}</b></div>
+        </div>
+        <table class="inv-table">
+          <thead>
+            <tr><th>Sản phẩm</th><th>SL</th><th>Thành tiền</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="inv-total">
+          <span>Tổng cộng</span><span>${money(inv.total)}</span>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-print" type="button"
+                  onclick="window.print()">In phiếu</button>
+          <button class="btn btn-cancel" type="button"
+                  onclick="closeInvoice()">Đóng</button>
+        </div>`;
+      invoiceModal.hidden = false;
+    }
+
+    function openInvoice(id) {
+      const invoice = invoicesCache.find((item) => item.id === id);
+      if (!invoice) return;
+      renderInvoice(invoice);
+    }
+
+    function closeInvoice() {
+      invoiceModal.hidden = true;
+      invoiceSheet.innerHTML = '';
+    }
+
+    invoiceModal.addEventListener('click', (event) => {
+      if (event.target === invoiceModal) closeInvoice();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !invoiceModal.hidden) closeInvoice();
+    });
+
+    let searchTimer = null;
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(loadInvoices, 300);
+    });
+    dateFrom.addEventListener('change', loadInvoices);
+    dateTo.addEventListener('change', loadInvoices);
+
     async function logout() {
       await fetch('/admin/logout', { method: 'POST', credentials: 'same-origin' });
       window.location.href = '/client/login.html';
     }
 
     loadWho();
+    loadInvoices();
   </script>
 </body>
 </html>
