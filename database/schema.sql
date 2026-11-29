@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS orders (
     customer_name TEXT NOT NULL DEFAULT '',
     phone TEXT NOT NULL DEFAULT '',
     delivery_address TEXT NOT NULL DEFAULT '',
+    stock_reserved INTEGER NOT NULL DEFAULT 0 CHECK (stock_reserved IN (0, 1)),
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (customer_id) REFERENCES users (id)
 );

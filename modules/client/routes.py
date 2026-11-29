@@ -1,7 +1,6 @@
 import math
 import re
 import sqlite3
-from functools import wraps
 
 from flask import Blueprint, jsonify, render_template, request, session
 from werkzeug.security import generate_password_hash
@@ -21,7 +20,7 @@ def customer_api_required():
 
 
 def product_dict(row):
-    return {"id": row["id"], "name": row["name"], "price": row["price"], "stock": row["stock"], "description": row["description"] or "", "category": row["category"] or "Khác", "image_url": row["image_url"] if "image_url" in row.keys() else ""}
+    return {"id": row["id"], "name": row["name"], "price": row["price"], "stock": row["stock"], "description": row["description"] or "", "category": row["category"] or "Khác", "image_url": row["image_url"] or ""}
 
 
 @client_bp.route("/")
@@ -110,7 +109,6 @@ def list_products():
         return jsonify({"ok": False, "error": "Khoảng giá phải là số hợp lệ và không âm."}), 400
     if min_price is not None and max_price is not None and min_price > max_price:
         return jsonify({"ok": False, "error": "Giá từ phải nhỏ hơn hoặc bằng giá đến."}), 400
-
     clauses, params = [], []
     if query:
         clauses.append("name LIKE ?")
@@ -199,17 +197,25 @@ def create_customer_order():
             product = db.execute("SELECT id, name, price, stock FROM products WHERE id = ?", (product_id,)).fetchone()
             if product is None:
                 db.rollback()
-                return jsonify({"ok": False, "error": "Sản phẩm không còn tồn tại."}), 409
+                return jsonify({"ok": False, "error": "Một sản phẩm không còn tồn tại."}), 409
             if product["stock"] < quantity:
                 db.rollback()
-                return jsonify({"ok": False, "error": f"Sản phẩm {product['name']} chỉ còn {product['stock']} sản phẩm."}), 409
+                return jsonify({"ok": False, "error": f"{product['name']}: giỏ cần {quantity}, kho chỉ còn {product['stock']}. Hãy giảm số lượng.", "product_id": product_id, "available_stock": product["stock"]}), 409
             products[product_id] = product
+
         total = sum(products[pid]["price"] * quantity for pid, quantity in quantities.items())
-        cursor = db.execute("INSERT INTO orders (customer_id, status, total, customer_name, phone, delivery_address) VALUES (?, 'pending', ?, ?, ?, ?)", (session["user_id"], total, customer_name, phone, address))
+        cursor = db.execute(
+            """INSERT INTO orders (customer_id, status, total, customer_name, phone, delivery_address, stock_reserved)
+               VALUES (?, 'pending', ?, ?, ?, ?, 1)""",
+            (session["user_id"], total, customer_name, phone, address),
+        )
         order_id = cursor.lastrowid
         for product_id, quantity in quantities.items():
             product = products[product_id]
             db.execute("INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (?, ?, ?, ?)", (order_id, product_id, quantity, product["price"]))
+            updated = db.execute("UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?", (quantity, product_id, quantity))
+            if updated.rowcount != 1:
+                raise sqlite3.IntegrityError("stock changed during order creation")
         db.commit()
         return jsonify({"ok": True, "order_id": order_id, "total": total}), 201
     except sqlite3.OperationalError:
@@ -240,5 +246,8 @@ def cancel_customer_order(order_id):
     except sqlite3.OperationalError:
         db.rollback()
         return jsonify({"ok": False, "error": "Cơ sở dữ liệu đang bận. Vui lòng thử lại."}), 503
+    except Exception:
+        db.rollback()
+        return jsonify({"ok": False, "error": "Không thể hủy đơn lúc này."}), 500
     finally:
         db.close()

@@ -50,6 +50,7 @@ def init_db():
             ("customer_name", "TEXT NOT NULL DEFAULT ''"),
             ("phone", "TEXT NOT NULL DEFAULT ''"),
             ("delivery_address", "TEXT NOT NULL DEFAULT ''"),
+            ("stock_reserved", "INTEGER NOT NULL DEFAULT 0"),
         ):
             if column not in existing_columns:
                 conn.execute(f"ALTER TABLE orders ADD COLUMN {column} {definition}")
