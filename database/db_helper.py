@@ -30,6 +30,18 @@ def _migrate(conn):
     if "image_url" not in product_cols:
         conn.execute("ALTER TABLE products ADD COLUMN image_url TEXT DEFAULT ''")
 
+    # Chuyển đường dẫn ảnh minh họa .svg cũ (đã thay thế) sang ảnh thật .jpg nếu tệp .jpg tồn tại.
+    svg_rows = conn.execute(
+        "SELECT id, image_url FROM products WHERE image_url LIKE '/static/images/products/%.svg'"
+    ).fetchall()
+    for row in svg_rows:
+        old_url = row[1]
+        new_url = old_url[:-4] + ".jpg"
+        old_fs = os.path.join(BASE_DIR, old_url.lstrip("/").replace("/", os.sep))
+        new_fs = os.path.join(BASE_DIR, new_url.lstrip("/").replace("/", os.sep))
+        if not os.path.exists(old_fs) and os.path.exists(new_fs):
+            conn.execute("UPDATE products SET image_url = ? WHERE id = ?", (new_url, row[0]))
+
     # Hóa đơn đi theo đơn đã duyệt: bù cho các đơn duyệt chưa phát hành hóa đơn.
     conn.execute(
         """

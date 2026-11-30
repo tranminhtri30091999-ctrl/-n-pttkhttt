@@ -286,7 +286,8 @@ main {
 }
 
 .product-image {
-  height: 150px;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   display: grid;
   place-items: center;
   font-size: 4rem;
