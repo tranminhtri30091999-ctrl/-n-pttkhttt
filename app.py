@@ -1,3 +1,4 @@
+
 import os
 
 from flask import Flask, redirect
@@ -10,6 +11,7 @@ from modules.products.routes import products_bp
 from modules.report.routes import report_bp
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
+
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret-change-me")
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -19,7 +21,6 @@ app.register_blueprint(client_bp)
 app.register_blueprint(products_bp, url_prefix="/staff")
 app.register_blueprint(order_bp, url_prefix="/staff")
 app.register_blueprint(report_bp, url_prefix="/staff")
-
 
 @app.route("/")
 def root():
