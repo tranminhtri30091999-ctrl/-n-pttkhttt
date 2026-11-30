@@ -12,7 +12,7 @@
     <nav class="site-nav">
       <a href="index.html">Trang chủ</a>
       <a href="storeproduct.html">Sản phẩm</a>
-      <a href="checkout.html">Giỏ hàng</a>
+      <a class="active" href="checkout.html">Giỏ hàng</a>
     </nav>
     <div class="auth-actions">
       <a class="btn btn-secondary" href="login.html">Đăng nhập</a>
@@ -23,6 +23,8 @@
     <section class="section checkout">
       <h1>Giỏ hàng</h1>
       <p class="checkout-sub">Kiểm tra số lượng, rồi bấm <b>Đồng ý mua hàng</b>.</p>
+
+      <div class="status-banner is-error" id="cart-error" role="alert" hidden></div>
 
       <!-- Danh sách sản phẩm khách đang đặt -->
       <div class="cart-list" id="cart-list">
@@ -56,6 +58,7 @@
       <h2 id="dialog-title">Thông tin nhận hàng</h2>
       <p class="dialog-total">Tổng cộng: <strong id="dialog-total">0đ</strong></p>
       <form class="order-form" id="order-form">
+        <div class="status-banner is-error" id="dialog-error" role="alert" hidden></div>
         <label>
           Họ và tên
           <input type="text" name="name" required maxlength="100"
@@ -72,7 +75,7 @@
                     autocomplete="street-address"></textarea>
         </label>
         <div class="dialog-actions">
-          <button class="btn btn-primary" type="submit">Xác nhận đặt hàng</button>
+          <button class="btn btn-primary" type="submit" id="order-submit-btn">Xác nhận đặt hàng</button>
           <button class="btn btn-secondary" type="button" id="dialog-cancel">Hủy</button>
         </div>
       </form>
@@ -84,38 +87,84 @@
   </footer>
   <script src="../../static/js/client.js"></script>
   <script>
+    const cartError = document.getElementById('cart-error');
     const cartList = document.getElementById('cart-list');
     const cartSummary = document.getElementById('cart-summary');
     const cartActions = document.getElementById('cart-actions');
     const cartSubtotal = document.getElementById('cart-subtotal');
+    const orderBtn = document.getElementById('order-btn');
     const orderSuccess = document.getElementById('order-success');
     const orderModal = document.getElementById('order-modal');
     const orderForm = document.getElementById('order-form');
+    const orderSubmitBtn = document.getElementById('order-submit-btn');
     const dialogTotal = document.getElementById('dialog-total');
+    const dialogError = document.getElementById('dialog-error');
 
     const money = (value) =>
       new Intl.NumberFormat('vi-VN').format(value) + 'đ';
 
     const escapeHtml = (value) =>
-      String(value).replace(/[&<>"']/g, (ch) => ({
+      String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[ch]));
 
     let subtotalValue = 0;
 
+    function showCartError(message) {
+      cartError.textContent = message;
+      cartError.hidden = false;
+    }
+
+    function clearCartError() {
+      cartError.hidden = true;
+      cartError.textContent = '';
+    }
+
+    function showDialogError(message) {
+      dialogError.textContent = message;
+      dialogError.hidden = false;
+    }
+
+    function clearDialogError() {
+      dialogError.hidden = true;
+      dialogError.textContent = '';
+    }
+
+    function thumbHtml(item) {
+      const url = (item.image_url || '').trim();
+      if (!url) {
+        return '<div class="cart-thumb" aria-hidden="true">🧋</div>';
+      }
+      return `<div class="cart-thumb"><img src="${escapeHtml(url)}" alt="${escapeHtml(item.name)}" onerror="this.onerror=null;this.replaceWith(document.createTextNode('🧋'))" /></div>`;
+    }
+
     function rowHtml(item) {
+      const outOfStock = item.stock <= 0;
+      const overStock = item.stock > 0 && item.quantity > item.stock;
+      const issueHtml = item.issue
+        ? `<span class="cart-issue">${escapeHtml(item.issue)}</span>`
+        : '';
+      const fixBtnHtml = overStock
+        ? `<button class="cart-fix-btn" type="button" data-action="fit-stock">Điều chỉnh về ${item.stock} ly</button>`
+        : '';
+      const incDisabled = outOfStock || item.quantity >= item.stock ? 'disabled' : '';
+      const decDisabled = outOfStock ? 'disabled' : '';
+
       return `
-        <div class="cart-row" data-id="${item.id}">
+        <div class="cart-row ${item.available ? '' : 'is-unavailable'}" data-id="${item.id}" data-stock="${item.stock}">
+          ${thumbHtml(item)}
           <div class="cart-info">
             <strong>${escapeHtml(item.name)}</strong>
             <span class="cart-unit">${money(item.price)} / ly</span>
+            ${issueHtml}
+            ${fixBtnHtml}
           </div>
           <div class="qty-controls">
             <button class="qty-btn" type="button" data-action="dec"
-                    aria-label="Giảm số lượng">−</button>
+                    aria-label="Giảm số lượng" ${decDisabled}>−</button>
             <span class="qty-value">${item.quantity}</span>
             <button class="qty-btn" type="button" data-action="inc"
-                    aria-label="Tăng số lượng">+</button>
+                    aria-label="Tăng số lượng" ${incDisabled}>+</button>
           </div>
           <div class="cart-line-total">${money(item.line_total)}</div>
           <button class="cart-remove" type="button" data-action="remove">Xóa</button>
@@ -124,6 +173,7 @@
 
     function renderCart(data) {
       if (!data.items.length) {
+        clearCartError();
         cartList.innerHTML = `
           <div class="cart-empty">
             <strong>Giỏ hàng đang trống.</strong>
@@ -134,7 +184,8 @@
           </div>`;
         cartSummary.hidden = true;
         cartActions.hidden = true;
-        refreshCartBadge();
+        subtotalValue = 0;
+        updateCartBadge(0);
         return;
       }
 
@@ -143,7 +194,15 @@
       cartSubtotal.textContent = money(data.subtotal);
       cartSummary.hidden = false;
       cartActions.hidden = false;
-      refreshCartBadge();
+
+      if (data.has_issues) {
+        orderBtn.disabled = true;
+        showCartError('Một số sản phẩm trong giỏ đã thay đổi tồn kho hoặc hết hàng. Vui lòng điều chỉnh hoặc xóa trước khi đặt hàng.');
+      } else {
+        orderBtn.disabled = false;
+        clearCartError();
+      }
+      updateCartBadge(data.count);
     }
 
     async function loadCart() {
@@ -153,31 +212,48 @@
         renderCart(data);
       } catch (error) {
         if (error.message !== 'unauthorized') {
-          cartList.innerHTML =
-            `<p class="cart-loading">${escapeHtml(error.message)}</p>`;
+          showCartError(error.message || 'Không tải được giỏ hàng');
+          cartList.innerHTML = '';
         }
       }
     }
 
     async function updateQuantity(productId, quantity) {
+      clearCartError();
       try {
         const data = await api('/client/api/cart/' + productId, {
           method: 'PUT',
           body: JSON.stringify({ quantity: quantity })
         });
-        if (!data.ok) { alert(data.error || 'Cập nhật thất bại'); return; }
+        if (!data.ok) {
+          showCartError(data.error || 'Cập nhật thất bại');
+          loadCart();
+          return;
+        }
         renderCart(data);
-      } catch (error) { /* redirect handled in api() */ }
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          showCartError(error.message || 'Không thể cập nhật số lượng');
+        }
+      }
     }
 
     async function removeItem(productId) {
+      clearCartError();
       try {
         const data = await api('/client/api/cart/' + productId, {
           method: 'DELETE'
         });
-        if (!data.ok) { alert(data.error || 'Xóa thất bại'); return; }
+        if (!data.ok) {
+          showCartError(data.error || 'Xóa thất bại');
+          return;
+        }
         renderCart(data);
-      } catch (error) { /* redirect handled in api() */ }
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          showCartError(error.message || 'Không thể xóa sản phẩm');
+        }
+      }
     }
 
     cartList.addEventListener('click', (event) => {
@@ -186,10 +262,17 @@
       const row = button.closest('.cart-row');
       if (!row) return;
       const productId = Number(row.dataset.id);
+      const stock = Number(row.dataset.stock);
       const quantity = Number(row.querySelector('.qty-value').textContent);
 
       if (button.dataset.action === 'inc') updateQuantity(productId, quantity + 1);
-      if (button.dataset.action === 'dec') updateQuantity(productId, quantity - 1);
+      if (button.dataset.action === 'dec') {
+        const nextQty = quantity > stock && stock > 0 ? stock : quantity - 1;
+        updateQuantity(productId, nextQty);
+      }
+      if (button.dataset.action === 'fit-stock' && stock > 0) {
+        updateQuantity(productId, stock);
+      }
       if (button.dataset.action === 'remove') {
         if (confirm('Xóa sản phẩm này khỏi giỏ hàng?')) {
           removeItem(productId);
@@ -198,7 +281,8 @@
     });
 
     // Mở dialog nhập thông tin nhận hàng.
-    document.getElementById('order-btn').addEventListener('click', () => {
+    orderBtn.addEventListener('click', () => {
+      clearDialogError();
       dialogTotal.textContent = money(subtotalValue);
       orderModal.hidden = false;
       orderForm.elements.name.focus();
@@ -206,6 +290,7 @@
 
     function closeDialog() {
       orderModal.hidden = true;
+      clearDialogError();
     }
 
     document.getElementById('dialog-cancel').addEventListener('click', closeDialog);
@@ -219,20 +304,36 @@
     // Gửi đơn hàng: tên / SĐT / địa chỉ từ dialog.
     orderForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      clearDialogError();
+
+      const name = orderForm.elements.name.value.trim();
+      const phone = orderForm.elements.phone.value.trim();
+      const address = orderForm.elements.address.value.trim();
+      if (!name || !phone || !address) {
+        showDialogError('Vui lòng nhập đầy đủ họ tên, số điện thoại và địa chỉ.');
+        return;
+      }
+      const digits = phone.replace(/\D/g, '');
+      if (!/^[0-9+\-\s().]+$/.test(phone) || digits.length < 9 || digits.length > 15) {
+        showDialogError('Số điện thoại không hợp lệ (cần 9–15 chữ số).');
+        orderForm.elements.phone.focus();
+        return;
+      }
+
+      orderSubmitBtn.disabled = true;
       try {
         const data = await api('/client/api/orders', {
           method: 'POST',
-          body: JSON.stringify({
-            name: orderForm.elements.name.value,
-            phone: orderForm.elements.phone.value,
-            address: orderForm.elements.address.value
-          })
+          body: JSON.stringify({ name, phone, address })
         });
         if (!data.ok) {
-          alert(data.error || 'Đặt hàng thất bại');
+          showDialogError(data.error || 'Đặt hàng thất bại');
+          orderSubmitBtn.disabled = false;
+          loadCart();
           return;
         }
         closeDialog();
+        clearCartError();
         cartList.hidden = true;
         cartSummary.hidden = true;
         cartActions.hidden = true;
@@ -241,8 +342,13 @@
           + money(data.order.total) + '. Nhân viên sẽ duyệt và giao cho bạn.';
         orderSuccess.hidden = false;
         orderSuccess.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        refreshCartBadge();
-      } catch (error) { /* redirect handled in api() */ }
+        updateCartBadge(0);
+      } catch (error) {
+        orderSubmitBtn.disabled = false;
+        if (error.message !== 'unauthorized') {
+          showDialogError(error.message || 'Không kết nối được máy chủ khi đặt hàng');
+        }
+      }
     });
 
     loadCart();

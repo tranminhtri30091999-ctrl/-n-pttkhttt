@@ -39,7 +39,7 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="search" id="search-input" placeholder="Search"
+          <input type="search" id="search-input" placeholder="Tìm mã HĐ, mã đơn, khách hàng..."
                  aria-label="Tìm kiếm hóa đơn" />
         </div>
       </div>
@@ -105,7 +105,7 @@
       new Intl.NumberFormat('vi-VN').format(value) + 'Đ';
 
     const escapeHtml = (value) =>
-      String(value).replace(/[&<>"']/g, (ch) => ({
+      String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[ch]));
 
@@ -117,7 +117,12 @@
         window.location.href = '/client/login.html';
         throw new Error('unauthorized');
       }
-      return res.json();
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        throw new Error(`Lỗi máy chủ (${res.status})`);
+      }
     }
 
     async function loadWho() {

@@ -7,10 +7,27 @@ from modules.client import services
 client_bp = Blueprint("client", __name__)
 
 
+def _parse_int(value):
+    """Chuyển sang int nếu không phải bool; trả None nếu không hợp lệ."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _get_json_dict():
+    data = request.get_json(silent=True)
+    return data if isinstance(data, dict) else {}
+
+
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if "user_id" not in session:
+        user_id = session.get("user_id")
+        if not user_id or services.get_user_status(user_id) != "active":
+            session.clear()
             # Ghi lại trang cần tới để đăng nhập xong quay lại.
             next_url = request.full_path if request.query_string else request.path
             return redirect(url_for("client.login_page", next=next_url))
@@ -20,10 +37,18 @@ def login_required(view):
 
 
 def api_login_required(view):
-    """Bản JSON của login_required: trả 401 thay vì redirect (cho fetch)."""
+    """Bản JSON của login_required: trả 401/403 thay vì redirect (cho fetch)."""
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if "user_id" not in session:
+        user_id = session.get("user_id")
+        if not user_id:
+            return jsonify({"ok": False, "error": "Authentication required"}), 401
+        status = services.get_user_status(user_id)
+        if status == "locked":
+            session.clear()
+            return jsonify({"ok": False, "error": "Tài khoản đã bị khóa"}), 403
+        if status != "active":
+            session.clear()
             return jsonify({"ok": False, "error": "Authentication required"}), 401
         return view(*args, **kwargs)
 
@@ -37,7 +62,9 @@ def home():
 
 @client_bp.route("/client/index.html")
 def index_page():
-    return render_template("client/index.html")
+    result = services.list_products()
+    featured = result["products"][:3]
+    return render_template("client/index.html", products=featured)
 
 
 @client_bp.route("/client/storeproduct.html")
@@ -79,11 +106,11 @@ def get_cart():
 @client_bp.route("/client/api/cart", methods=["POST"])
 @api_login_required
 def add_to_cart():
-    data = request.get_json(silent=True) or {}
-    try:
-        product_id = int(data.get("product_id"))
-        quantity = int(data.get("quantity", 1))
-    except (TypeError, ValueError):
+    data = _get_json_dict()
+    product_id = _parse_int(data.get("product_id"))
+    raw_qty = data.get("quantity", 1)
+    quantity = _parse_int(raw_qty)
+    if product_id is None or product_id <= 0 or quantity is None:
         return jsonify({"ok": False, "error": "Dữ liệu không hợp lệ"}), 400
 
     cart = dict(session.get("cart") or {})
@@ -101,10 +128,9 @@ def add_to_cart():
 @client_bp.route("/client/api/cart/<int:product_id>", methods=["PUT"])
 @api_login_required
 def set_cart_quantity(product_id):
-    data = request.get_json(silent=True) or {}
-    try:
-        quantity = int(data.get("quantity", 0))
-    except (TypeError, ValueError):
+    data = _get_json_dict()
+    quantity = _parse_int(data.get("quantity", 0))
+    if quantity is None:
         return jsonify({"ok": False, "error": "Số lượng không hợp lệ"}), 400
 
     cart = dict(session.get("cart") or {})
@@ -126,7 +152,7 @@ def remove_from_cart(product_id):
 @client_bp.route("/client/api/orders", methods=["POST"])
 @api_login_required
 def create_order():
-    data = request.get_json(silent=True) or {}
+    data = _get_json_dict()
     cart = dict(session.get("cart") or {})
     result, remaining = services.create_order(
         session["user_id"],

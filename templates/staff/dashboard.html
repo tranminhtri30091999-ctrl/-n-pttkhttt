@@ -6,6 +6,31 @@
   <title>Milky Leaf - Thống kê</title>
   <link rel="stylesheet" href="/static/css/admin.css" />
   <link rel="stylesheet" href="/static/css/staff.css" />
+  <style>
+    .kpi-sub {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.55rem;
+    }
+    .kpi-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.18rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .kpi-chip-ok {
+      background: #e3f4e8;
+      color: var(--ok);
+    }
+    .kpi-chip-danger {
+      background: #fbe4e2;
+      color: var(--danger);
+    }
+  </style>
 </head>
 <body class="admin">
   <!-- Cột điều hướng cố định (sidebar luôn hiển thị) -->
@@ -45,6 +70,10 @@
       <div class="kpi-card">
         <span class="kpi-label">Đơn hàng trong kỳ</span>
         <strong class="kpi-value" id="kpi-orders">0</strong>
+        <div class="kpi-sub">
+          <span class="kpi-chip kpi-chip-ok">Đã duyệt: <b id="kpi-approved">0</b></span>
+          <span class="kpi-chip kpi-chip-danger">Đã hủy: <b id="kpi-cancelled">0</b></span>
+        </div>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">Đơn chờ duyệt</span>
@@ -121,7 +150,7 @@
     };
 
     const escapeHtml = (value) =>
-      String(value).replace(/[&<>"']/g, (ch) => ({
+      String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[ch]));
 
@@ -139,7 +168,12 @@
         window.location.href = '/client/login.html';
         throw new Error('unauthorized');
       }
-      return res.json();
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        throw new Error(`Lỗi máy chủ (${res.status})`);
+      }
     }
 
     async function loadWho() {
@@ -182,7 +216,7 @@
           '<tr><td class="empty-row" colspan="3">Chưa có sản phẩm nào được duyệt trong kỳ.</td></tr>';
         return;
       }
-      const maxQty = Math.max.apply(null, products.map((p) => p.quantity));
+      const maxQty = Math.max(1, ...products.map((p) => p.quantity));
       topBody.innerHTML = products.map((product, index) => `
         <tr>
           <td>
@@ -228,6 +262,10 @@
         document.getElementById('kpi-revenue').textContent =
           money(data.kpis.revenue);
         document.getElementById('kpi-orders').textContent = data.kpis.orders;
+        document.getElementById('kpi-approved').textContent =
+          data.kpis.approved ?? 0;
+        document.getElementById('kpi-cancelled').textContent =
+          data.kpis.cancelled ?? 0;
         document.getElementById('kpi-pending').textContent = data.kpis.pending;
         document.getElementById('kpi-customers').textContent =
           data.kpis.customers;

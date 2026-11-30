@@ -1,0 +1,20 @@
+{# Cột điều hướng riêng cho Admin Server (tách biệt với cổng nhân viên bán hàng). #}
+<aside class="admin-sidebar admin-server-sidebar">
+  <div class="sidebar-title">
+    <span>MILKY LEAF ADMIN SERVER</span>
+    <span class="sidebar-caption">Quản trị tài khoản &amp; Phân quyền</span>
+  </div>
+  <nav class="sidebar-nav">
+    <a href="/admin/users.html"
+       {% if active_nav | default('') == 'users' %}class="active"{% endif %}>Quản lý tài khoản</a>
+  </nav>
+  <div class="sidebar-footer">
+    <a class="sidebar-sub" href="/staff/orders.html">Cổng nhân viên &rarr;</a>
+    <a class="sidebar-sub" href="/client/index.html">Trang cửa hàng &rarr;</a>
+    <div class="who">
+      <span class="role-chip">{{ (session.get('role') or '') | upper }}</span>
+      <span id="who-name">...</span>
+    </div>
+    <button class="btn-logout" type="button" onclick="logout()">Đăng xuất</button>
+  </div>
+</aside>

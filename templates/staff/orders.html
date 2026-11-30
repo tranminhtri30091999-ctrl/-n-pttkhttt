@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Milky Leaf - Quản trị bán hàng</title>
-  <link rel="stylesheet" href="../../static/css/admin.css" />
+  <link rel="stylesheet" href="/static/css/admin.css" />
+  <link rel="stylesheet" href="/static/css/staff.css" />
 </head>
 <body class="admin">
 
@@ -37,7 +38,7 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="search" id="search-input" placeholder="Search"
+          <input type="search" id="search-input" placeholder="Tìm mã đơn, tên sản phẩm..."
                  aria-label="Tìm kiếm đơn hàng" />
         </div>
       </div>
@@ -58,6 +59,8 @@
         <strong class="kpi-value" id="kpi-stock">0</strong>
       </div>
     </section>
+
+    <div class="status-banner" id="status-banner" role="status" hidden></div>
 
     <!-- Bảng dữ liệu chính -->
     <section class="panel">
@@ -97,14 +100,27 @@
     const dateTo = document.getElementById('date-to');
     const invoiceModal = document.getElementById('invoice-modal');
     const invoiceSheet = document.getElementById('invoice-sheet');
+    const statusBanner = document.getElementById('status-banner');
 
     const money = (value) =>
       new Intl.NumberFormat('vi-VN').format(value) + 'Đ';
 
     const escapeHtml = (value) =>
-      String(value).replace(/[&<>"']/g, (ch) => ({
+      String(value ?? '').replace(/[&<>"']/g, (ch) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
       }[ch]));
+
+    function showStatus(message, isError = false) {
+      statusBanner.textContent = message;
+      statusBanner.className = 'status-banner ' + (isError ? 'is-error' : 'is-ok');
+      statusBanner.hidden = false;
+      statusBanner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function hideStatus() {
+      statusBanner.hidden = true;
+      statusBanner.textContent = '';
+    }
 
     async function api(url, options) {
       const res = await fetch(url, Object.assign(
@@ -114,7 +130,12 @@
         window.location.href = '/client/login.html';
         throw new Error('unauthorized');
       }
-      return res.json();
+      const text = await res.text();
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        throw new Error(`Lỗi máy chủ (${res.status})`);
+      }
     }
 
     async function loadWho() {
@@ -149,11 +170,11 @@
           <td>
             <div class="row-actions">
               <button class="btn btn-approve" ${canApprove ? '' : 'disabled'}
-                      onclick="approveOrder(${order.id})">Duyệt</button>
+                      onclick="approveOrder(${order.id}, this)">Duyệt</button>
               <button class="btn btn-cancel" ${canCancel ? '' : 'disabled'}
-                      onclick="cancelOrder(${order.id})">Huỷ</button>
+                      onclick="cancelOrder(${order.id}, this)">Huỷ</button>
               <button class="btn btn-print" ${canPrint ? '' : 'disabled'}
-                      onclick="printInvoice(${order.id})">In hoá đơn</button>
+                      onclick="printInvoice(${order.id}, this)">In hoá đơn</button>
             </div>
           </td>
         </tr>`;
@@ -189,17 +210,45 @@
       }
     }
 
-    async function approveOrder(id) {
-      const data = await api(`/staff/api/orders/${id}/approve`, { method: 'POST' });
-      if (!data.ok) { alert(data.error || 'Duyệt đơn thất bại'); return; }
-      loadOrders();
+    async function approveOrder(id, btn) {
+      hideStatus();
+      if (btn) btn.disabled = true;
+      try {
+        const data = await api(`/staff/api/orders/${id}/approve`, { method: 'POST' });
+        if (!data.ok) {
+          showStatus(data.error || 'Duyệt đơn thất bại', true);
+          return;
+        }
+        showStatus(`Đã duyệt đơn #${id} và phát hành hóa đơn.`);
+        loadOrders();
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          showStatus(error.message || 'Duyệt đơn thất bại', true);
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
-    async function cancelOrder(id) {
+    async function cancelOrder(id, btn) {
       if (!confirm(`Huỷ đơn #${id}? Đơn đã duyệt sẽ được hoàn trả tồn kho.`)) return;
-      const data = await api(`/staff/api/orders/${id}/cancel`, { method: 'POST' });
-      if (!data.ok) { alert(data.error || 'Huỷ đơn thất bại'); return; }
-      loadOrders();
+      hideStatus();
+      if (btn) btn.disabled = true;
+      try {
+        const data = await api(`/staff/api/orders/${id}/cancel`, { method: 'POST' });
+        if (!data.ok) {
+          showStatus(data.error || 'Huỷ đơn thất bại', true);
+          return;
+        }
+        showStatus(`Đã hủy đơn #${id}.`);
+        loadOrders();
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          showStatus(error.message || 'Huỷ đơn thất bại', true);
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     function renderInvoice(inv) {
@@ -239,11 +288,24 @@
       invoiceModal.hidden = false;
     }
 
-    async function printInvoice(id) {
+    async function printInvoice(id, btn) {
       // Tạo (hoặc lấy lại) bản ghi hóa đơn rồi xem trước trước khi in.
-      const data = await api(`/staff/api/orders/${id}/invoice`, { method: 'POST' });
-      if (!data.ok) { alert(data.error || 'Tạo hóa đơn thất bại'); return; }
-      renderInvoice(data.invoice);
+      hideStatus();
+      if (btn) btn.disabled = true;
+      try {
+        const data = await api(`/staff/api/orders/${id}/invoice`, { method: 'POST' });
+        if (!data.ok) {
+          showStatus(data.error || 'Tạo hóa đơn thất bại', true);
+          return;
+        }
+        renderInvoice(data.invoice);
+      } catch (error) {
+        if (error.message !== 'unauthorized') {
+          showStatus(error.message || 'Tạo hóa đơn thất bại', true);
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     function closeInvoice() {

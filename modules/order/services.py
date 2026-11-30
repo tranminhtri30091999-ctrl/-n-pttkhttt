@@ -1,5 +1,7 @@
 """Nghiệp vụ đơn hàng: danh sách/lọc, duyệt đơn, hủy đơn + tồn kho."""
 
+import sqlite3
+
 from database.db_helper import get_db
 
 STATUS_LABELS = {
@@ -71,8 +73,8 @@ def list_orders(search="", date_from="", date_to=""):
                     "receiver": (
                         {
                             "name": row["receiver_name"],
-                            "phone": row["receiver_phone"],
-                            "address": row["receiver_address"],
+                            "phone": row["receiver_phone"] or "",
+                            "address": row["receiver_address"] or "",
                         }
                         if row["receiver_name"]
                         else None
@@ -103,25 +105,63 @@ def list_orders(search="", date_from="", date_to=""):
 
 
 def approve_order(order_id):
+    """Duyệt đơn đang chờ trong transaction nguyên tử và kiểm tra đủ tồn kho."""
     db = get_db()
     try:
+        db.execute("BEGIN IMMEDIATE")
         order = db.execute(
             "SELECT status FROM orders WHERE id = ?", (order_id,)
         ).fetchone()
         if order is None:
+            db.rollback()
             return {"ok": False, "error": "Không tìm thấy đơn hàng"}
         if order["status"] != "pending":
+            db.rollback()
             return {"ok": False, "error": "Chỉ duyệt được đơn đang chờ duyệt"}
 
         items = db.execute(
             "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
             (order_id,),
         ).fetchall()
+        if not items:
+            db.rollback()
+            return {"ok": False, "error": "Đơn hàng không có sản phẩm nào"}
+
         for item in items:
-            db.execute(
-                "UPDATE products SET stock = stock - ? WHERE id = ?",
-                (item["quantity"], item["product_id"]),
+            qty = item["quantity"]
+            if qty is None or qty <= 0:
+                db.rollback()
+                return {
+                    "ok": False,
+                    "error": "Số lượng sản phẩm trong đơn hàng không hợp lệ",
+                }
+            cursor = db.execute(
+                "UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?",
+                (qty, item["product_id"], qty),
             )
+            if cursor.rowcount != 1:
+                # Rollback trước khi đọc lại tồn kho thực tế (tránh số liệu dở dang nếu trùng dòng SP).
+                db.rollback()
+                product = db.execute(
+                    "SELECT name, stock FROM products WHERE id = ?",
+                    (item["product_id"],),
+                ).fetchone()
+                if product is None:
+                    return {
+                        "ok": False,
+                        "error": (
+                            f"Sản phẩm #{item['product_id']} đã ngừng kinh doanh "
+                            "hoặc không còn tồn tại"
+                        ),
+                    }
+                return {
+                    "ok": False,
+                    "error": (
+                        f"Không đủ tồn kho cho sản phẩm '{product['name']}' "
+                        f"(còn {product['stock']}, cần {qty})"
+                    ),
+                }
+
         db.execute(
             "UPDATE orders SET status = 'approved',"
             " approved_at = datetime('now', 'localtime') WHERE id = ?",
@@ -135,20 +175,36 @@ def approve_order(order_id):
         )
         db.commit()
         return {"ok": True}
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return {"ok": False, "error": "Dữ liệu đơn hàng hoặc tồn kho không hợp lệ"}
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
 
 def cancel_order(order_id):
+    """Hủy đơn hàng trong transaction nguyên tử; hoàn trả tồn kho nếu đơn đã duyệt."""
     db = get_db()
     try:
+        db.execute("BEGIN IMMEDIATE")
         order = db.execute(
             "SELECT status FROM orders WHERE id = ?", (order_id,)
         ).fetchone()
         if order is None:
+            db.rollback()
             return {"ok": False, "error": "Không tìm thấy đơn hàng"}
         if order["status"] == "cancelled":
+            db.rollback()
             return {"ok": False, "error": "Đơn hàng đã bị hủy trước đó"}
+        if order["status"] not in ("pending", "approved"):
+            db.rollback()
+            return {
+                "ok": False,
+                "error": "Không thể hủy đơn hàng ở trạng thái hiện tại",
+            }
 
         # Đơn đã duyệt đã từng trừ kho: hủy thì hoàn trả lại số lượng ly.
         if order["status"] == "approved":
@@ -157,15 +213,23 @@ def cancel_order(order_id):
                 (order_id,),
             ).fetchall()
             for item in items:
-                db.execute(
-                    "UPDATE products SET stock = stock + ? WHERE id = ?",
-                    (item["quantity"], item["product_id"]),
-                )
+                qty = item["quantity"]
+                if qty is not None and qty > 0:
+                    db.execute(
+                        "UPDATE products SET stock = stock + ? WHERE id = ?",
+                        (qty, item["product_id"]),
+                    )
 
         db.execute(
             "UPDATE orders SET status = 'cancelled' WHERE id = ?", (order_id,)
         )
         db.commit()
         return {"ok": True}
+    except sqlite3.IntegrityError:
+        db.rollback()
+        return {"ok": False, "error": "Không thể cập nhật trạng thái đơn hàng"}
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()

@@ -22,27 +22,64 @@
   <main>
     <section class="section checkout">
       <h1>Đăng nhập</h1>
-      <p>Chọn vai trò để vào đúng khu vực phân quyền.</p>
+      <p>Đăng nhập để đặt hàng và sử dụng hệ thống Milky Leaf.</p>
       <form class="checkout-form" id="login-form">
+        <div class="status-banner is-error" id="login-error" role="alert" hidden></div>
         <label>
           Tên đăng nhập
-          <input type="text" name="username" required />
+          <input type="text" name="username" required autocomplete="username" />
         </label>
         <label>
           Mật khẩu
-          <input type="password" name="password" required />
+          <input type="password" name="password" required autocomplete="current-password" />
         </label>
         <p class="login-note">Vai trò được xác định bởi tài khoản backend.</p>
-        <button class="btn btn-primary" type="submit">Đăng nhập</button>
+        <button class="btn btn-primary" type="submit" id="login-submit">Đăng nhập</button>
       </form>
     </section>
   </main>
 
+  <script src="../../static/js/client.js"></script>
   <script>
-    document.getElementById('login-form').addEventListener('submit', async function (event) {
+    const loginForm = document.getElementById('login-form');
+    const loginError = document.getElementById('login-error');
+    const loginSubmit = document.getElementById('login-submit');
+
+    function showLoginError(message) {
+      loginError.textContent = message;
+      loginError.hidden = false;
+    }
+
+    function getSafeNextUrl() {
+      const next = new URLSearchParams(window.location.search).get('next');
+      // Chỉ cho phép đường dẫn nội bộ cùng origin; chặn //evil.com, /\evil.com, URL ngoài.
+      if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) {
+        return 'index.html';
+      }
+      try {
+        const resolved = new URL(next, window.location.origin);
+        if (resolved.origin !== window.location.origin) {
+          return 'index.html';
+        }
+        return resolved.pathname + resolved.search + resolved.hash;
+      } catch (e) {
+        return 'index.html';
+      }
+    }
+
+    loginForm.addEventListener('submit', async function (event) {
       event.preventDefault();
-      const username = this.username.value;
+      loginError.hidden = true;
+      loginError.textContent = '';
+
+      const username = this.username.value.trim();
       const password = this.password.value;
+      if (!username || !password) {
+        showLoginError('Vui lòng nhập tên đăng nhập và mật khẩu.');
+        return;
+      }
+
+      loginSubmit.disabled = true;
       try {
         const response = await fetch('/admin/login', {
           method: 'POST',
@@ -50,18 +87,22 @@
           credentials: 'same-origin',
           body: JSON.stringify({ username, password })
         });
-        const data = await response.json();
+        let data = {};
+        try {
+          data = await response.json();
+        } catch (e) {
+          data = { ok: false, error: 'Lỗi máy chủ (' + response.status + ')' };
+        }
         if (!response.ok || !data.ok) {
-          alert(data.error || 'Đăng nhập thất bại');
+          showLoginError(data.error || 'Đăng nhập thất bại');
+          loginSubmit.disabled = false;
           return;
         }
         localStorage.setItem('milkyLeafRole', data.user.role);
-        // Quay lại trang cần tới sau khi đăng nhập (chỉ nhận đường dẫn nội bộ).
-        const next = new URLSearchParams(window.location.search).get('next');
-        const internal = next && next.startsWith('/') && !next.startsWith('//');
-        window.location.href = internal ? next : 'index.html';
+        window.location.href = getSafeNextUrl();
       } catch (error) {
-        alert('Không kết nối được backend. Hãy chạy python app.py và mở http://127.0.0.1:5000/client/login.html');
+        showLoginError('Không kết nối được backend. Hãy chạy python app.py và mở http://127.0.0.1:5000/client/login.html');
+        loginSubmit.disabled = false;
       }
     });
   </script>
