@@ -2,16 +2,49 @@ from functools import wraps
 
 from flask import Blueprint, jsonify, redirect, render_template, request, session
 
-from database.db_helper import get_db
+from modules.admin import services
 
 admin_bp = Blueprint("admin", __name__)
+
+
+def _json_response(result, success_status=200):
+    """Loại bỏ trường status nội bộ (nếu có) trước khi trả JSON cho client."""
+    body = dict(result)
+    default_status = success_status if body.get("ok") else 400
+    status = body.pop("status", default_status)
+    return jsonify(body), status
+
+
+def _extract_json_dict():
+    payload = request.get_json(silent=True)
+    return payload if isinstance(payload, dict) else {}
+
+
+def _verify_session_user():
+    """Kiểm tra phiên đăng nhập và đối chiếu lại trạng thái tài khoản trong CSDL."""
+    user_id = session.get("user_id")
+    if not user_id:
+        return None, (jsonify({"ok": False, "error": "Authentication required"}), 401)
+
+    user = services.get_user_by_id(user_id)
+    if user is None:
+        session.clear()
+        return None, (jsonify({"ok": False, "error": "Authentication required"}), 401)
+    if not user["is_active"]:
+        session.clear()
+        return None, (jsonify({"ok": False, "error": "Tài khoản đã bị khóa"}), 403)
+
+    session["username"] = user["username"]
+    session["role"] = user["role"]
+    return user, None
 
 
 def login_required(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
-        if "user_id" not in session:
-            return jsonify({"ok": False, "error": "Authentication required"}), 401
+        _, err_resp = _verify_session_user()
+        if err_resp is not None:
+            return err_resp
         return view(*args, **kwargs)
 
     return wrapped
@@ -21,9 +54,10 @@ def role_required(*roles):
     def decorator(view):
         @wraps(view)
         def wrapped(*args, **kwargs):
-            if "user_id" not in session:
-                return jsonify({"ok": False, "error": "Authentication required"}), 401
-            if session.get("role") not in roles:
+            user, err_resp = _verify_session_user()
+            if err_resp is not None:
+                return err_resp
+            if user["role"] not in roles:
                 return jsonify({"ok": False, "error": "Forbidden"}), 403
             return view(*args, **kwargs)
 
@@ -34,35 +68,20 @@ def role_required(*roles):
 
 @admin_bp.route("/login", methods=["POST"])
 def login():
-    data = request.get_json(silent=True) or request.form
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
+    json_body = request.get_json(silent=True)
+    data = json_body if isinstance(json_body, dict) else request.form
+    result = services.authenticate_user(
+        data.get("username"),
+        data.get("password"),
+    )
+    if not result.get("ok"):
+        return _json_response(result)
 
-    db = get_db()
-    user = db.execute(
-        "SELECT id, username, password_hash, role FROM users WHERE username = ?",
-        (username,),
-    ).fetchone()
-    db.close()
-
-    from werkzeug.security import check_password_hash
-
-    if user is None or not check_password_hash(user["password_hash"], password):
-        return jsonify({"ok": False, "error": "Invalid username or password"}), 401
-
+    user = result["user"]
     session["user_id"] = user["id"]
     session["username"] = user["username"]
     session["role"] = user["role"]
-    return jsonify(
-        {
-            "ok": True,
-            "user": {
-                "id": user["id"],
-                "username": user["username"],
-                "role": user["role"],
-            },
-        }
-    )
+    return _json_response(result)
 
 
 @admin_bp.route("/logout", methods=["POST"])
@@ -102,92 +121,44 @@ def orders_page():
 @admin_bp.route("/api/users", methods=["GET"])
 @role_required("admin")
 def list_users():
-    db = get_db()
-    rows = db.execute("SELECT id, username, role, created_at FROM users ORDER BY id").fetchall()
-    db.close()
-    return jsonify({"ok": True, "users": [dict(row) for row in rows]})
+    return _json_response(services.list_users())
 
 
 @admin_bp.route("/api/users", methods=["POST"])
 @role_required("admin")
 def create_user():
-    data = request.get_json(silent=True) or {}
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-    role = data.get("role") or "customer"
-
-    if not username or not password:
-        return jsonify({"ok": False, "error": "Username and password are required"}), 400
-    if role not in ("admin", "staff", "customer"):
-        return jsonify({"ok": False, "error": "Invalid role"}), 400
-
-    from werkzeug.security import generate_password_hash
-
-    db = get_db()
-    try:
-        db.execute(
-            "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
-            (username, generate_password_hash(password), role),
-        )
-        db.commit()
-    except Exception:
-        db.close()
-        return jsonify({"ok": False, "error": "Username already exists"}), 409
-    db.close()
-    return jsonify({"ok": True})
+    return _json_response(services.create_user(_extract_json_dict()))
 
 
 @admin_bp.route("/api/users/<int:user_id>", methods=["PUT"])
 @role_required("admin")
 def update_user(user_id):
-    data = request.get_json(silent=True) or {}
-    username = (data.get("username") or "").strip()
-    password = data.get("password") or ""
-    role = data.get("role")
+    return _json_response(
+        services.update_user(
+            user_id,
+            _extract_json_dict(),
+            actor_id=session.get("user_id"),
+        )
+    )
 
-    if role is not None and role not in ("admin", "staff", "customer"):
-        return jsonify({"ok": False, "error": "Invalid role"}), 400
 
-    db = get_db()
-    user = db.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
-    if user is None:
-        db.close()
-        return jsonify({"ok": False, "error": "User not found"}), 404
-
-    fields = []
-    values = []
-    if username:
-        fields.append("username = ?")
-        values.append(username)
-    if role:
-        fields.append("role = ?")
-        values.append(role)
-    if password:
-        from werkzeug.security import generate_password_hash
-
-        fields.append("password_hash = ?")
-        values.append(generate_password_hash(password))
-
-    if fields:
-        values.append(user_id)
-        try:
-            db.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?", values)
-            db.commit()
-        except Exception:
-            db.close()
-            return jsonify({"ok": False, "error": "Username already exists"}), 409
-    db.close()
-    return jsonify({"ok": True})
+@admin_bp.route("/api/users/<int:user_id>/toggle-lock", methods=["POST"])
+@role_required("admin")
+def toggle_user_lock(user_id):
+    return _json_response(
+        services.toggle_user_lock(
+            user_id,
+            actor_id=session.get("user_id"),
+        )
+    )
 
 
 @admin_bp.route("/api/users/<int:user_id>", methods=["DELETE"])
 @role_required("admin")
 def delete_user(user_id):
-    if user_id == session.get("user_id"):
-        return jsonify({"ok": False, "error": "Cannot delete your own account"}), 400
-
-    db = get_db()
-    db.execute("DELETE FROM users WHERE id = ?", (user_id,))
-    db.commit()
-    db.close()
-    return jsonify({"ok": True})
+    return _json_response(
+        services.delete_user(
+            user_id,
+            actor_id=session.get("user_id"),
+        )
+    )

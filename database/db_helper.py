@@ -15,6 +15,10 @@ def get_db():
 
 def _migrate(conn):
     """Áp dụng thay đổi schema cho database đã tồn tại (idempotent)."""
+    user_cols = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+    if "is_active" not in user_cols:
+        conn.execute("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1")
+
     order_cols = {row[1] for row in conn.execute("PRAGMA table_info(orders)")}
     if "approved_at" not in order_cols:
         conn.execute("ALTER TABLE orders ADD COLUMN approved_at TEXT")

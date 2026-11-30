@@ -11,7 +11,7 @@
     <a class="brand" href="index.html">🧋 Milky Leaf</a>
     <nav class="site-nav">
       <a href="index.html">Trang chủ</a>
-      <a href="storeproduct.html">Sản phẩm</a>
+      <a class="active" href="storeproduct.html">Sản phẩm</a>
       <a href="checkout.html">Giỏ hàng</a>
     </nav>
     <div class="auth-actions">
@@ -29,20 +29,28 @@
       <form class="filter-bar" action="storeproduct.html" method="get">
         <input type="search" name="q" placeholder="Tìm theo tên sản phẩm"
                value="{{ filters.q }}" />
-        <input type="number" name="min_price" placeholder="Giá từ" min="0"
+        <input type="number" name="min_price" placeholder="Giá từ" min="0" step="any"
                value="{{ filters.min_price }}" />
-        <input type="number" name="max_price" placeholder="Giá đến" min="0"
+        <input type="number" name="max_price" placeholder="Giá đến" min="0" step="any"
                value="{{ filters.max_price }}" />
-        <button class="btn btn-primary" type="submit">Lọc</button>
+        <div class="filter-actions">
+          <button class="btn btn-primary" type="submit">Lọc</button>
+          {% if filters.q or filters.min_price or filters.max_price %}
+          <a class="btn btn-secondary" href="storeproduct.html">Xóa lọc</a>
+          {% endif %}
+        </div>
       </form>
+
+      <div class="status-banner" id="client-banner" role="alert" hidden></div>
 
       {% if products %}
       <div class="product-grid">
         {% for product in products %}
         <article class="product-card">
           <div class="product-image tea-{{ loop.index0 % 4 + 1 }}">
-            {% if product.image_url %}
-            <img src="{{ product.image_url }}" alt="{{ product.name }}" />
+            {% if product.image_url and product.image_url.strip() %}
+            <img src="{{ product.image_url }}" alt="{{ product.name }}"
+                 onerror="this.onerror=null;this.replaceWith(document.createTextNode('🧋'))" />
             {% else %}🧋{% endif %}
           </div>
           <h3>{{ product.name }}</h3>

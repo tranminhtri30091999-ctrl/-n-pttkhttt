@@ -460,6 +460,68 @@ table.data {
   color: var(--muted);
 }
 
+/* Thẻ trạng thái hoạt động / khóa tài khoản */
+.badge-active {
+  background: #e3f4e8;
+  color: var(--ok);
+}
+
+.badge-locked {
+  background: #fbe4e2;
+  color: var(--danger);
+}
+
+.btn-lock {
+  background: #fdf0d9;
+  color: var(--warn);
+  border: 1px solid #ecd2a4;
+}
+
+.btn-unlock {
+  background: #e3f4e8;
+  color: var(--ok);
+  border: 1px solid #b7dfc4;
+}
+
+.row-locked td {
+  opacity: 0.78;
+}
+
+/* Giao diện sidebar riêng cho Admin Server (tách biệt cổng nhân viên) */
+.admin-server-sidebar {
+  background: #1e242b;
+  color: #e4e9ef;
+  border-right: 3px solid var(--accent);
+}
+
+.admin-server-sidebar .sidebar-title {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.admin-server-sidebar .sidebar-caption {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f0c9a0;
+}
+
+.admin-server-sidebar .sidebar-nav a {
+  text-decoration: none;
+}
+
+.admin-server-sidebar .sidebar-sub {
+  color: rgba(228, 233, 239, 0.72);
+  text-decoration: none;
+}
+
+.admin-server-sidebar .sidebar-sub:hover {
+  color: #fff;
+  text-decoration: underline;
+}
+
 /* Biểu mẫu thêm / sửa tài khoản */
 .user-form {
   display: grid;

@@ -10,7 +10,7 @@
   <header class="site-header">
     <a class="brand" href="index.html">🧋 Milky Leaf</a>
     <nav class="site-nav">
-      <a href="index.html">Trang chủ</a>
+      <a class="active" href="index.html">Trang chủ</a>
       <a href="storeproduct.html">Sản phẩm</a>
       <a href="checkout.html">Giỏ hàng</a>
     </nav>
@@ -43,26 +43,33 @@
         <h2>Sản phẩm nổi bật</h2>
         <a href="storeproduct.html">Xem tất cả</a>
       </div>
+      <div class="status-banner" id="client-banner" role="alert" hidden></div>
+
+      {% if products %}
       <div class="product-grid">
+        {% for product in products %}
         <article class="product-card">
-          <div class="product-image tea-1">🧋</div>
-          <h3>Trà sữa trân châu</h3>
-          <p>45.000đ</p>
-          <a class="btn btn-small" href="storeproduct.html">Thêm vào giỏ</a>
+          <div class="product-image tea-{{ loop.index0 % 4 + 1 }}">
+            {% if product.image_url and product.image_url.strip() %}
+            <img src="{{ product.image_url }}" alt="{{ product.name }}"
+                 onerror="this.onerror=null;this.replaceWith(document.createTextNode('🧋'))" />
+            {% else %}🧋{% endif %}
+          </div>
+          <h3>{{ product.name }}</h3>
+          <p class="price">{{ '{:,.0f}'.format(product.price).replace(',', '.') }}đ</p>
+          <p class="stock">Còn {{ product.stock }} ly</p>
+          <button class="btn btn-small" type="button"
+                  onclick="addToCart({{ product.id }}, this)">Thêm vào giỏ</button>
         </article>
-        <article class="product-card">
-          <div class="product-image tea-2">🧋</div>
-          <h3>Trà sữa matcha</h3>
-          <p>50.000đ</p>
-          <a class="btn btn-small" href="storeproduct.html">Thêm vào giỏ</a>
-        </article>
-        <article class="product-card">
-          <div class="product-image tea-3">🧋</div>
-          <h3>Trà sữa khoai môn</h3>
-          <p>48.000đ</p>
-          <a class="btn btn-small" href="storeproduct.html">Thêm vào giỏ</a>
-        </article>
+        {% endfor %}
       </div>
+      {% else %}
+      <div class="grid-empty">
+        <strong>Hiện chưa có sản phẩm nổi bật còn hàng.</strong>
+        <p>Vui lòng xem toàn bộ danh mục hoặc quay lại sau nhé.</p>
+        <a class="btn btn-small" href="storeproduct.html">Xem sản phẩm</a>
+      </div>
+      {% endif %}
     </section>
 
     <section class="section about">

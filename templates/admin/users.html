@@ -3,19 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Milky Leaf - Quản lý tài khoản</title>
+  <title>Milky Leaf Admin Server - Quản lý tài khoản</title>
   <link rel="stylesheet" href="/static/css/admin.css" />
 </head>
 <body class="admin">
-  <!-- Cột điều hướng cố định (sidebar luôn hiển thị) -->
-  {% include 'staff/_sidebar.html' %}
+  <!-- Cột điều hướng riêng của Admin Server -->
+  {% include 'admin/_sidebar.html' %}
 
   <!-- Nội dung tương ứng với mục đang chọn -->
   <main class="admin-main">
     <header class="page-head">
       <div>
         <h1>Quản lý tài khoản</h1>
-        <p>Thêm, sửa, xóa tài khoản và thay đổi vai trò.</p>
+        <p>Thêm, sửa, khóa/mở khóa, xóa tài khoản và thay đổi vai trò.</p>
       </div>
     </header>
 
@@ -55,12 +55,13 @@
               <th>ID</th>
               <th>Tên đăng nhập</th>
               <th>Vai trò</th>
+              <th>Trạng thái</th>
               <th>Thao tác</th>
             </tr>
           </thead>
           <tbody id="users-body">
             <tr>
-              <td class="empty-row" colspan="4">Đang tải dữ liệu...</td>
+              <td class="empty-row" colspan="5">Đang tải dữ liệu...</td>
             </tr>
           </tbody>
         </table>
@@ -74,6 +75,7 @@
     const submitBtn = document.getElementById('submit-btn');
     const cancelBtn = document.getElementById('cancel-btn');
     const formTitle = document.getElementById('form-title');
+    let currentUserId = {{ session.get('user_id') | tojson }};
 
     async function api(url, options) {
       const res = await fetch(url, Object.assign(
@@ -90,6 +92,7 @@
       try {
         const data = await api('/admin/me');
         if (data.ok) {
+          currentUserId = data.user.id;
           document.getElementById('who-name').textContent = data.user.username;
         }
       } catch (error) { /* redirect handled in api() */ }
@@ -108,26 +111,40 @@
         usersCache = data.users;
         if (!data.users.length) {
           usersBody.innerHTML =
-            '<tr><td class="empty-row" colspan="4">Chưa có tài khoản nào.</td></tr>';
+            '<tr><td class="empty-row" colspan="5">Chưa có tài khoản nào.</td></tr>';
           return;
         }
-        usersBody.innerHTML = data.users.map(user => `
-          <tr>
-            <td class="order-id">${user.id}</td>
-            <td>${escapeHtml(user.username)}</td>
-            <td><span class="badge badge-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span></td>
-            <td>
-              <div class="row-actions">
-                <button class="btn btn-print" onclick="editUser(${user.id})">Sửa</button>
-                <button class="btn btn-cancel" onclick="deleteUser(${user.id})">Xóa</button>
-              </div>
-            </td>
-          </tr>
-        `).join('');
+        usersBody.innerHTML = data.users.map(user => {
+          const isSelf = user.id === currentUserId;
+          const isActive = Boolean(user.is_active);
+          const statusBadge = isActive
+            ? '<span class="badge badge-active">Hoạt động</span>'
+            : '<span class="badge badge-locked">Đã khóa</span>';
+          const lockBtnClass = isActive ? 'btn-lock' : 'btn-unlock';
+          const lockBtnLabel = isActive ? 'Khóa' : 'Mở khóa';
+
+          return `
+            <tr${isActive ? '' : ' class="row-locked"'}>
+              <td class="order-id">${user.id}</td>
+              <td>${escapeHtml(user.username)}</td>
+              <td><span class="badge badge-${escapeHtml(user.role)}">${escapeHtml(user.role)}</span></td>
+              <td>${statusBadge}</td>
+              <td>
+                <div class="row-actions">
+                  <button class="btn btn-print" onclick="editUser(${user.id})">Sửa</button>
+                  <button class="btn ${lockBtnClass}" ${isSelf ? 'disabled title="Không thể khóa tài khoản đang đăng nhập"' : ''}
+                          onclick="toggleLock(${user.id})">${lockBtnLabel}</button>
+                  <button class="btn btn-cancel" ${isSelf ? 'disabled title="Không thể xóa tài khoản đang đăng nhập"' : ''}
+                          onclick="deleteUser(${user.id})">Xóa</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
       } catch (error) {
         if (error.message !== 'unauthorized') {
           usersBody.innerHTML =
-            `<tr><td class="empty-row" colspan="4">${escapeHtml(error.message)}</td></tr>`;
+            `<tr><td class="empty-row" colspan="5">${escapeHtml(error.message)}</td></tr>`;
         }
       }
     }
@@ -151,6 +168,21 @@
       submitBtn.textContent = 'Thêm người dùng';
       formTitle.textContent = 'Thêm người dùng';
       cancelBtn.hidden = true;
+    }
+
+    async function toggleLock(id) {
+      const user = usersCache.find(item => item.id === id);
+      if (!user) return;
+      const actionLabel = user.is_active ? 'Khóa' : 'Mở khóa';
+      if (!confirm(`${actionLabel} tài khoản "${user.username}"?`)) return;
+      try {
+        const data = await api(`/admin/api/users/${id}/toggle-lock`, { method: 'POST' });
+        if (!data.ok) {
+          alert(data.error || `${actionLabel} thất bại`);
+          return;
+        }
+        loadUsers();
+      } catch (error) { /* redirect handled in api() */ }
     }
 
     async function deleteUser(id) {

@@ -30,7 +30,9 @@ def create_invoice(order_id):
 
         # order_id UNIQUE: in lại đơn đã có hóa đơn thì lấy bản ghi cũ.
         db.execute(
-            "INSERT OR IGNORE INTO invoices (order_id) VALUES (?)", (order_id,)
+            "INSERT OR IGNORE INTO invoices (order_id, issued_at)"
+            " VALUES (?, datetime('now', 'localtime'))",
+            (order_id,),
         )
         db.commit()
         invoice = db.execute(
@@ -87,10 +89,12 @@ def list_invoices(search="", date_from="", date_to=""):
             like = f"%{search}%"
             clauses.append(
                 "(CAST(i.id AS TEXT) LIKE ?"
+                " OR ('HD' || CAST(i.id AS TEXT)) LIKE ?"
                 " OR CAST(i.order_id AS TEXT) LIKE ?"
+                " OR ('#' || CAST(i.order_id AS TEXT)) LIKE ?"
                 " OR COALESCE(u.username, '') LIKE ?)"
             )
-            params.extend([like, like, like])
+            params.extend([like, like, like, like, like])
 
         if date_from:
             clauses.append("date(i.issued_at) >= date(?)")
@@ -171,7 +175,13 @@ def _parse_date(raw):
 
 
 def dashboard_stats(date_from="", date_to=""):
-    """Chỉ số bán hàng, doanh thu theo ngày, sản phẩm bán chạy và tồn kho thấp."""
+    """Chỉ số bán hàng, doanh thu theo ngày, sản phẩm bán chạy và tồn kho thấp.
+
+    Quy ước kỳ lọc [from, to]:
+    - ``revenue``, ``revenue_by_day``, ``top_products``: theo ``date(approved_at)`` của đơn đã duyệt.
+    - ``orders``, ``approved``, ``cancelled``: theo ``date(created_at)`` của đơn tạo trong kỳ.
+    - ``pending``, ``customers``: số lượng hiện hành toàn hệ thống.
+    """
     db = get_db()
     try:
         today = datetime.now().date()
@@ -192,13 +202,21 @@ def dashboard_stats(date_from="", date_to=""):
             """,
             (start_s, end_s),
         ).fetchone()[0]
-        orders_in_range = db.execute(
-            "SELECT COUNT(*) FROM orders WHERE date(created_at) BETWEEN date(?) AND date(?)",
+        order_summary = db.execute(
+            """
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END), 0) AS approved,
+                   COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled
+              FROM orders
+             WHERE date(created_at) BETWEEN date(?) AND date(?)
+            """,
             (start_s, end_s),
-        ).fetchone()[0]
+        ).fetchone()
         kpis = {
             "revenue": revenue,
-            "orders": orders_in_range,
+            "orders": order_summary["total"],
+            "approved": order_summary["approved"],
+            "cancelled": order_summary["cancelled"],
             "pending": db.execute(
                 "SELECT COUNT(*) FROM orders WHERE status = 'pending'"
             ).fetchone()[0],
