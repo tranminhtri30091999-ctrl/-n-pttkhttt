@@ -1,48 +1,66 @@
+"""API và trang báo cáo: hóa đơn và thống kê doanh thu (TV5).
+"""
+
 from flask import Blueprint, jsonify, render_template, request
 
 from modules.admin.routes import role_required
-from modules.report import services
+from . import services as sv
 
-report_bp = Blueprint("report", __name__)
+bp = Blueprint("report", __name__)
+report_bp = bp
 
 
-@report_bp.route("/bills.html")
-@role_required("staff", "admin")
+def staff_only(fn):
+    """Chỉ nhân viên/admin: dùng chung cơ chế phân quyền của TV1."""
+    return role_required("staff", "admin")(fn)
+
+
+# ---------------------------------------------------------------- Trang
+@bp.get("/bills.html")
+@staff_only
 def bills_page():
     return render_template("staff/bills.html", active_nav="bills")
 
 
-@report_bp.route("/dashboard.html")
-@role_required("staff", "admin")
+@bp.get("/dashboard.html")
+@staff_only
 def dashboard_page():
     return render_template("staff/dashboard.html", active_nav="dashboard")
 
 
-@report_bp.route("/api/orders/<int:order_id>/invoice", methods=["POST"])
-@role_required("staff", "admin")
-def create_invoice(order_id):
-    result = services.create_invoice(order_id)
-    if not result.get("ok"):
-        return jsonify(result), 400
+# ---------------------------------------------------------------- API
+@bp.get("/api/invoices")
+@staff_only
+def invoices():
+    g = request.args
+
+    result = sv.list_invoices(
+        search=g.get("search", ""),
+        date_from=g.get("from", ""),
+        date_to=g.get("to", ""),
+    )
+
     return jsonify(result)
 
 
-@report_bp.route("/api/invoices", methods=["GET"])
-@role_required("staff", "admin")
-def list_invoices():
-    result = services.list_invoices(
-        search=request.args.get("search", ""),
-        date_from=request.args.get("from", ""),
-        date_to=request.args.get("to", ""),
-    )
-    return jsonify(result)
+@bp.post("/api/orders/<int:oid>/invoice")
+@staff_only
+def invoice_issue(oid):
+    result = sv.create_invoice(oid)
+
+    status = 200 if result.get("ok") else 400
+
+    return jsonify(result), status
 
 
-@report_bp.route("/api/dashboard", methods=["GET"])
-@role_required("staff", "admin")
-def dashboard_stats():
-    result = services.dashboard_stats(
-        date_from=request.args.get("from", ""),
-        date_to=request.args.get("to", ""),
+@bp.get("/api/dashboard")
+@staff_only
+def dash():
+    g = request.args
+
+    result = sv.dashboard_stats(
+        date_from=g.get("from", ""),
+        date_to=g.get("to", ""),
     )
+
     return jsonify(result)
