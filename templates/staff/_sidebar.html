@@ -1,8 +1,6 @@
-{# Cột điều hướng dùng chung cho trang quản trị / nhân viên (sidebar luôn hiển thị). #}
-{# Trang gọi include truyền vào biến active_nav (vd: 'users', 'orders').            #}
-{# Mục "Quản lý tài khoản" chỉ hiển thị cho vai trò admin.                         #}
-<aside class="admin-sidebar">
-  <div class="sidebar-title">MILKY LEAF ADMIN</div>
+{# Cột điều hướng riêng cho cổng nhân viên bán hàng (không có phần quản lý tài khoản). #}
+<aside class="admin-sidebar staff-sidebar">
+  <div class="sidebar-title">MILKY LEAF STAFF</div>
   <nav class="sidebar-nav">
     <a href="/staff/orders.html"
        {% if active_nav | default('') == 'orders' %}class="active"{% endif %}>Quản lý đơn hàng</a>
@@ -12,12 +10,11 @@
        {% if active_nav | default('') == 'bills' %}class="active"{% endif %}>Hoá đơn &amp; Lưu trữ</a>
     <a href="/staff/dashboard.html"
        {% if active_nav | default('') == 'dashboard' %}class="active"{% endif %}>Thống kê &amp; Báo cáo</a>
-    {% if session.get('role') == 'admin' %}
-    <a href="/admin/users.html"
-       {% if active_nav | default('') == 'users' %}class="active"{% endif %}>Quản lý tài khoản</a>
-    {% endif %}
   </nav>
   <div class="sidebar-footer">
+    {% if session.get('role') == 'admin' %}
+    <a class="sidebar-sub" href="/admin/users.html">&larr; Về Admin Server</a>
+    {% endif %}
     <div class="who">
       <span class="role-chip">{{ (session.get('role') or '') | upper }}</span>
       <span id="who-name">...</span>
