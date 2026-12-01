@@ -583,7 +583,7 @@ table.data {
   font-size: 0.95rem;
 }
 
-/* ---------- Modal xem trước / in hóa đơn ---------- */
+/* Modal xem trước / in hóa đơn */
 
 .modal-overlay {
   position: fixed;
@@ -602,7 +602,7 @@ table.data {
 
 .invoice-sheet {
   background: #fff;
-  width: min(460px, 100%);
+  width: min(680px, 100%);
   max-height: 90vh;
   overflow-y: auto;
   border-radius: 1rem;
@@ -642,6 +642,14 @@ table.data {
   font-size: 0.8rem;
 }
 
+.inv-meta b {
+  overflow-wrap: anywhere;
+}
+
+.inv-address {
+  grid-column: 1 / -1;
+}
+
 .inv-table {
   width: 100%;
   border-collapse: collapse;
@@ -676,7 +684,7 @@ table.data {
   gap: 0.5rem;
 }
 
-/* ---------- In hóa đơn: chỉ in phiếu ---------- */
+/* In hóa đơn: */
 
 @media print {
   body.admin {
@@ -713,8 +721,6 @@ table.data {
     box-shadow: none;
   }
 }
-
-/* ---------- Responsive ---------- */
 
 @media (max-width: 860px) {
   body.admin {
