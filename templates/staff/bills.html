@@ -6,6 +6,35 @@
     <title>Milky Leaf - Hoá đơn</title>
     <link rel="stylesheet" href="/static/css/admin.css" />
     <link rel="stylesheet" href="/static/css/staff.css" />
+    <style>
+      .bills-pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.85rem 1.1rem;
+        border-top: 1px solid var(--line, #e5e7eb);
+      }
+      .bills-pager-nav {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+      }
+      .bills-pager-size {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
+      }
+      .bills-pager-size select {
+        padding: 0.25rem 0.4rem;
+      }
+      .bills-pager .btn[disabled] {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+    </style>
   </head>
   <body class="admin">
     {% include 'staff/_sidebar.html' %}
@@ -63,7 +92,7 @@
             <input
               type="search"
               id="search-input"
-              placeholder="Mã hóa đơn, mã đơn, khách hàng..."
+              placeholder="Mã hóa đơn, mã đơn, khách hàng, người nhận, SĐT..."
               aria-label="Tìm kiếm hóa đơn"
             />
           </div>
@@ -112,6 +141,7 @@
                 <th>Mã đơn</th>
                 <th>Khách hàng</th>
                 <th>Thời gian phát hành</th>
+                <th>Trạng thái</th>
                 <th>Số mặt hàng</th>
                 <th>Tổng tiền</th>
                 <th>Thao tác</th>
@@ -119,7 +149,73 @@
             </thead>
             <tbody id="bills-body" aria-live="polite">
               <tr>
-                <td class="empty-row" colspan="7">Đang tải dữ liệu...</td>
+                <td class="empty-row" colspan="8">Đang tải dữ liệu...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <nav
+          class="bills-pager"
+          id="bills-pager"
+          aria-label="Phân trang hóa đơn"
+        >
+          <div class="bills-pager-nav">
+            <button
+              class="btn btn-print"
+              id="pager-prev"
+              type="button"
+              disabled
+            >
+              ‹ Trước
+            </button>
+            <span id="pager-info" aria-live="polite">Trang 1/1</span>
+            <button
+              class="btn btn-print"
+              id="pager-next"
+              type="button"
+              disabled
+            >
+              Sau ›
+            </button>
+          </div>
+          <label class="bills-pager-size"
+            >Số dòng mỗi trang
+            <select id="page-size" aria-label="Số dòng mỗi trang">
+              <option value="10">10</option>
+              <option value="20" selected>20</option>
+              <option value="50">50</option>
+              <option value="100">100</option>
+            </select>
+          </label>
+        </nav>
+      </section>
+      <section class="panel reconciliation-panel">
+        <div class="section-heading">
+          <div>
+            <h2>Đối soát đơn hàng &amp; hóa đơn</h2>
+            <p class="section-subtitle">
+              Kiểm tra hóa đơn thiếu, sai tổng tiền, sai chi tiết và trạng thái
+              không hợp lệ.
+            </p>
+          </div>
+          <span class="result-hint" id="reconcile-summary"
+            >Đang kiểm tra...</span
+          >
+        </div>
+        <div class="table-scroll">
+          <table class="data">
+            <thead>
+              <tr>
+                <th>Mã đơn</th>
+                <th>Khách hàng</th>
+                <th>Ngày duyệt</th>
+                <th>Tổng tiền</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="reconcile-body">
+              <tr>
+                <td colspan="5" class="empty-row">Đang tải...</td>
               </tr>
             </tbody>
           </table>
@@ -184,6 +280,53 @@
         return res.json();
       }
 
+      async function loadReconciliation() {
+        const body = document.getElementById("reconcile-body");
+        const summary = document.getElementById("reconcile-summary");
+        try {
+          const data = await api("/staff/api/invoices/reconciliation");
+          if (!data.ok) throw new Error(data.error || "Không thể đối soát");
+          const s = data.summary;
+          summary.textContent = `Đã phát hành ${s.issued_invoices}/${s.approved_orders} · Thiếu ${s.missing_invoices} · Sai lệch ${s.mismatch_count}`;
+          const issues = data.issues || [];
+          if (!issues.length) {
+            body.innerHTML =
+              '<tr><td colspan="5" class="empty-row">Đối soát hoàn tất: hóa đơn và đơn hàng khớp dữ liệu.</td></tr>';
+            return;
+          }
+          body.innerHTML = issues
+            .map(
+              (item) => `
+            <tr><td class="order-id">#${item.order_id}${item.invoice_id ? `<br><small>HD${item.invoice_id}</small>` : ""}</td>
+            <td>${escapeHtml(item.customer)}</td>
+            <td>${escapeHtml(item.approved_at || "—")}</td>
+            <td class="money">${item.order_total !== null && item.order_total !== undefined ? money(item.order_total) : "—"}${item.invoice_total !== null && item.invoice_total !== undefined ? `<br><small>HĐ: ${money(item.invoice_total)}</small>` : ""}</td>
+            <td><strong>${escapeHtml(item.issue_label)}</strong><br><small>${escapeHtml(item.message)}</small>
+              ${item.can_issue ? `<br><button class="btn btn-print" type="button" onclick="issueInvoice(${item.order_id}, this)">Phát hành HĐ</button>` : ""}
+            </td></tr>`,
+            )
+            .join("");
+        } catch (err) {
+          summary.textContent = "Đối soát lỗi";
+          body.innerHTML = `<tr><td colspan="5" class="empty-row">${escapeHtml(err.message)} <button class="btn btn-print" type="button" onclick="loadReconciliation()">Thử lại</button></td></tr>`;
+        }
+      }
+
+      async function issueInvoice(orderId, button) {
+        button.disabled = true;
+        try {
+          const data = await api(`/staff/api/orders/${orderId}/invoice`, {
+            method: "POST",
+          });
+          if (!data.ok)
+            throw new Error(data.error || "Phát hành hóa đơn thất bại");
+          await Promise.all([loadReconciliation(), loadInvoices(currentPage)]);
+        } catch (err) {
+          alert(err.message);
+          button.disabled = false;
+        }
+      }
+
       async function loadWho() {
         try {
           const data = await api("/admin/me");
@@ -203,26 +346,54 @@
           <td class="order-id">#${invoice.order_id}</td>
           <td class="customer-cell">${escapeHtml(invoice.customer)}</td>
           <td>${escapeHtml(invoice.issued_at)}</td>
+          <td><span class="invoice-status ${invoice.status === "issued" ? "is-issued" : invoice.status === "voided" ? "is-voided" : "is-invalid"}">${escapeHtml(invoice.status_label || invoice.status)}</span></td>
           <td>${invoice.items.length}</td>
           <td class="money">${money(invoice.total)}</td>
           <td>
             <div class="row-actions">
               <button class="btn btn-print"
-                      onclick="openInvoice(${invoice.id})">Xem / In / PDF</button>
+                      onclick="openInvoice(${invoice.id})">${invoice.status === "issued" ? "Xem / In / Lưu PDF" : invoice.status === "voided" ? "Xem hóa đơn đã hủy" : "Xem hóa đơn sai trạng thái"}</button>
             </div>
           </td>
         </tr>`;
       }
 
       let invoiceRequestId = 0;
+      let currentPage = 1;
+      let totalPages = 1;
 
-      async function loadInvoices() {
+      function updatePager(pagination) {
+        const info = document.getElementById("pager-info");
+        const prev = document.getElementById("pager-prev");
+        const next = document.getElementById("pager-next");
+        if (!pagination) {
+          info.textContent = "Trang 1/1";
+          prev.disabled = true;
+          next.disabled = true;
+          return;
+        }
+        currentPage = pagination.page;
+        totalPages = pagination.total_pages;
+        info.textContent = pagination.total
+          ? `Trang ${pagination.page}/${pagination.total_pages}`
+          : "Không có dữ liệu";
+        prev.disabled = pagination.page <= 1;
+        next.disabled = pagination.page >= pagination.total_pages;
+      }
+
+      function reloadFirstPage() {
+        return loadInvoices(1);
+      }
+
+      async function loadInvoices(page) {
+        const targetPage = Number.isInteger(page) && page >= 1 ? page : 1;
         const requestId = ++invoiceRequestId;
         if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
           billsBody.innerHTML =
-            '<tr><td class="empty-row" colspan="7">Ngày bắt đầu không được sau ngày kết thúc.</td></tr>';
+            '<tr><td class="empty-row" colspan="8">Ngày bắt đầu không được sau ngày kết thúc.</td></tr>';
           document.getElementById("bills-result-hint").textContent =
             "Khoảng ngày không hợp lệ";
+          updatePager(null);
           return;
         }
         document.getElementById("bills-result-hint").textContent =
@@ -232,14 +403,26 @@
         if (search) params.set("search", search);
         if (dateFrom.value) params.set("from", dateFrom.value);
         if (dateTo.value) params.set("to", dateTo.value);
+        params.set("page", targetPage);
+        params.set("page_size", document.getElementById("page-size").value);
 
         try {
           const data = await api("/staff/api/invoices?" + params.toString());
           if (requestId !== invoiceRequestId) return;
           if (!data.ok) throw new Error(data.error || "Không tải được hóa đơn");
           invoicesCache = Array.isArray(data.invoices) ? data.invoices : [];
-          document.getElementById("bills-result-hint").textContent =
-            invoicesCache.length + " hóa đơn được tìm thấy";
+          const pg = data.pagination || {
+            page: 1,
+            page_size: invoicesCache.length,
+            total: invoicesCache.length,
+            total_pages: 1,
+          };
+          const from = pg.total ? (pg.page - 1) * pg.page_size + 1 : 0;
+          const to = pg.total ? from + invoicesCache.length - 1 : 0;
+          document.getElementById("bills-result-hint").textContent = pg.total
+            ? `Hiển thị ${from}–${to} / ${pg.total} hóa đơn khớp bộ lọc`
+            : "0 hóa đơn được tìm thấy";
+          updatePager(pg);
 
           document.getElementById("kpi-count").textContent = data.kpis.count;
           document.getElementById("kpi-revenue").textContent = money(
@@ -251,9 +434,10 @@
 
           if (!data.invoices.length) {
             billsBody.innerHTML =
-              '<tr><td class="empty-row" colspan="7">Chưa có hóa đơn nào khớp bộ lọc.' +
+              '<tr><td class="empty-row" colspan="8">Chưa có hóa đơn nào khớp bộ lọc.' +
               " Chỉ đơn hàng đã duyệt mới được phát hành hóa đơn" +
               ' (dùng "In hoá đơn" tại trang Quản lý đơn hàng sau khi duyệt).</td></tr>';
+            updatePager(pg);
             return;
           }
           billsBody.innerHTML = data.invoices.map(rowHtml).join("");
@@ -264,7 +448,7 @@
           ) {
             document.getElementById("bills-result-hint").textContent =
               "Không thể tải dữ liệu";
-            billsBody.innerHTML = `<tr><td class="empty-row" colspan="7">${escapeHtml(error.message)}</td></tr>`;
+            billsBody.innerHTML = `<tr><td class="empty-row" colspan="8">${escapeHtml(error.message)}</td></tr>`;
           }
         }
       }
@@ -284,6 +468,7 @@
           .join("");
 
         invoiceSheet.innerHTML = `
+        ${inv.status === "voided" ? `<div class="invoice-void-banner">HÓA ĐƠN ĐÃ HỦY — KHÔNG CÓ HIỆU LỰC<br><small>${escapeHtml(inv.void_reason || "Đơn hàng liên kết đã bị hủy")}</small></div>` : inv.status === "invalid" ? `<div class="invoice-void-banner">HÓA ĐƠN KHÔNG HỢP LỆ — TRẠNG THÁI ĐƠN HÀNG KHÔNG KHỚP</div>` : ""}
         <div class="inv-head">
           <h3>MILKY LEAF</h3>
           <p>Phiếu thanh toán</p>
@@ -306,9 +491,12 @@
         <div class="inv-total">
           <span>Tổng cộng</span><span>${money(inv.total)}</span>
         </div>
+        <section class="invoice-events">
+          <h4>Nhật ký hóa đơn</h4>
+          <div id="invoice-events-content" aria-live="polite">Đang tải nhật ký...</div>
+        </section>
         <div class="modal-actions">
-          <button class="btn btn-print" type="button"
-                  onclick="window.print()">In / Lưu PDF</button>
+          ${inv.status === "issued" ? `<button class="btn btn-print" type="button" onclick="window.print()">In / Lưu PDF</button>` : `<span class="invoice-void-note">Hóa đơn không hợp lệ, không thể in như chứng từ hợp lệ.</span>`}
           <button class="btn btn-cancel" type="button"
                   onclick="closeInvoice()">Đóng</button>
         </div>`;
@@ -322,6 +510,35 @@
         const invoice = invoicesCache.find((item) => item.id === id);
         if (!invoice) return;
         renderInvoice(invoice);
+        loadInvoiceEvents(id);
+      }
+
+      async function loadInvoiceEvents(invoiceId) {
+        const target = document.getElementById("invoice-events-content");
+        if (!target) return;
+        try {
+          const data = await api(`/staff/api/invoices/${invoiceId}/events`);
+          if (!data.ok) throw new Error(data.error || "Không tải được nhật ký");
+          if (!data.events.length) {
+            target.innerHTML =
+              '<p class="invoice-event-empty">Chưa có sự kiện ghi nhận.</p>';
+            return;
+          }
+          target.innerHTML = data.events
+            .map(
+              (event) => `
+            <div class="invoice-event-row">
+              <span class="invoice-event-dot"></span>
+              <div><b>${escapeHtml(event.label)}</b>
+                <small>${escapeHtml(event.created_at)} · ${escapeHtml(event.actor)}</small>
+                <p>${escapeHtml(event.details || "")}</p>
+              </div>
+            </div>`,
+            )
+            .join("");
+        } catch (err) {
+          target.innerHTML = `<p class="invoice-event-empty">${escapeHtml(err.message)}</p>`;
+        }
       }
 
       function closeInvoice() {
@@ -341,10 +558,19 @@
       let searchTimer = null;
       searchInput.addEventListener("input", () => {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(loadInvoices, 300);
+        searchTimer = setTimeout(reloadFirstPage, 300);
       });
-      dateFrom.addEventListener("change", loadInvoices);
-      dateTo.addEventListener("change", loadInvoices);
+      dateFrom.addEventListener("change", reloadFirstPage);
+      dateTo.addEventListener("change", reloadFirstPage);
+      document
+        .getElementById("page-size")
+        .addEventListener("change", reloadFirstPage);
+      document.getElementById("pager-prev").addEventListener("click", () => {
+        if (currentPage > 1) loadInvoices(currentPage - 1);
+      });
+      document.getElementById("pager-next").addEventListener("click", () => {
+        if (currentPage < totalPages) loadInvoices(currentPage + 1);
+      });
       [dateFrom, dateTo].forEach((field) =>
         field.addEventListener("change", () => {
           const invalidRange =
@@ -387,7 +613,7 @@
       }
 
       loadWho();
-      loadInvoices();
+      loadInvoices(1);
     </script>
   </body>
 </html>

@@ -30,6 +30,27 @@
         background: #fbe4e2;
         color: var(--danger);
       }
+      .kpi-chip-muted {
+        background: #eef0f3;
+        color: #475467;
+      }
+      .kpi-basis {
+        font-style: italic;
+        opacity: 0.85;
+      }
+      .dashboard-kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      @media (max-width: 1100px) {
+        .dashboard-kpi-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 860px) {
+        .dashboard-kpi-grid {
+          grid-template-columns: 1fr;
+        }
+      }
     </style>
   </head>
   <body class="admin">
@@ -75,37 +96,134 @@
         </div>
       </header>
 
-      <!-- Khối chỉ số tổng quan -->
+      <p class="report-definition">
+        Quy ước báo cáo: mỗi thẻ ghi rõ cơ sở tính ở dòng chữ nghiêng. Doanh
+        thu, đơn duyệt và giá trị trung bình cùng tính theo ngày duyệt; đơn hủy
+        theo ngày hủy; đơn tạo, khách hàng theo ngày tạo; hóa đơn theo ngày phát
+        hành; đơn chờ duyệt là tồn đọng hiện tại. Doanh thu chỉ tính các đơn
+        hiện còn ở trạng thái đã duyệt, nên các con số ở hàng trên và hàng dưới
+        có thể không bằng nhau.
+      </p>
+      <!-- Khối chỉ số tổng quan: mỗi thẻ chỉ dùng MỘT cơ sở tính, ghi rõ ở dòng chú thích -->
       <section
         class="kpi-grid kpi-grid-4 dashboard-kpi-grid"
         aria-label="Chỉ số tổng quan"
       >
+        <!-- Hàng 1: cơ sở ngày duyệt / ngày hủy -->
         <div class="kpi-card">
           <span class="kpi-label">Doanh thu trong kỳ</span>
           <strong class="kpi-value" id="kpi-revenue">0Đ</strong>
           <span class="kpi-footnote" id="kpi-growth"
             >Chưa có dữ liệu kỳ trước</span
           >
+          <span class="kpi-footnote kpi-basis">Tính theo ngày duyệt</span>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Đơn hàng trong kỳ</span>
+          <span class="kpi-label">Đơn duyệt trong kỳ</span>
+          <strong class="kpi-value" id="kpi-approved">0</strong>
+          <span class="kpi-footnote kpi-basis"
+            >Tính theo ngày duyệt (cơ sở của doanh thu)</span
+          >
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Giá trị đơn trung bình</span>
+          <strong class="kpi-value" id="kpi-aov">0Đ</strong>
+          <span class="kpi-footnote kpi-basis"
+            >Doanh thu ÷ đơn duyệt trong kỳ</span
+          >
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Đơn hủy trong kỳ</span>
+          <strong class="kpi-value" id="kpi-cancelled">0</strong>
+          <span class="kpi-footnote" id="kpi-reversed"
+            >Không có doanh thu bị hoàn do hủy đơn đã duyệt</span
+          >
+          <span class="kpi-footnote kpi-basis">Tính theo ngày hủy</span>
+        </div>
+        <!-- Hàng 2: cơ sở ngày tạo / ngày phát hành / hiện tại -->
+        <div class="kpi-card">
+          <span class="kpi-label">Đơn tạo trong kỳ</span>
           <strong class="kpi-value" id="kpi-orders">0</strong>
-          <div class="kpi-sub">
+          <div
+            class="kpi-sub"
+            aria-label="Trạng thái hiện tại của các đơn tạo trong kỳ"
+          >
+            <span class="kpi-chip kpi-chip-muted"
+              >Chờ: <b id="kpi-created-pending">0</b></span
+            >
             <span class="kpi-chip kpi-chip-ok"
-              >Đã duyệt: <b id="kpi-approved">0</b></span
+              >Duyệt: <b id="kpi-created-approved">0</b></span
             >
             <span class="kpi-chip kpi-chip-danger"
-              >Đã hủy: <b id="kpi-cancelled">0</b></span
+              >Hủy: <b id="kpi-created-cancelled">0</b></span
             >
           </div>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Đơn chờ duyệt trong kỳ</span>
-          <strong class="kpi-value" id="kpi-pending">0</strong>
+          <span class="kpi-footnote kpi-basis"
+            >Tính theo ngày tạo; chip là trạng thái hiện tại của các đơn
+            này</span
+          >
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Khách có đơn trong kỳ</span>
           <strong class="kpi-value" id="kpi-customers">0</strong>
+          <span class="kpi-footnote kpi-basis">Tính theo ngày tạo đơn</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Hóa đơn phát hành</span>
+          <strong class="kpi-value" id="kpi-invoices">0</strong>
+          <span class="kpi-footnote" id="kpi-uninvoiced"
+            >Mọi đơn đã duyệt trong kỳ đều có hóa đơn</span
+          >
+          <span class="kpi-footnote kpi-basis">Tính theo ngày phát hành</span>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Đơn chờ duyệt (hiện tại)</span>
+          <strong class="kpi-value" id="kpi-pending">0</strong>
+          <span class="kpi-footnote kpi-basis"
+            >Tồn đọng tại thời điểm xem, không phụ thuộc kỳ</span
+          >
+        </div>
+      </section>
+
+      <section
+        class="panel dashboard-alert-panel"
+        aria-label="Cảnh báo nghiệp vụ"
+      >
+        <div class="section-heading">
+          <div>
+            <h2>Cảnh báo &amp; đối chiếu tháng</h2>
+            <p class="section-subtitle">
+              So sánh doanh thu tháng của ngày kết thúc kỳ (tính đến ngày đó)
+              với tháng trước cùng số ngày và phát hiện điểm cần xử lý.
+            </p>
+          </div>
+        </div>
+        <div id="business-alerts" class="business-alerts" aria-live="polite">
+          <p>Đang kiểm tra...</p>
+        </div>
+        <div class="month-comparison" id="month-comparison"></div>
+      </section>
+
+      <section class="panel status-panel">
+        <div class="section-heading">
+          <div>
+            <h2>Hóa đơn theo trạng thái &amp; đối soát</h2>
+            <p class="section-subtitle">
+              Hóa đơn phát hành, hóa đơn hủy, đơn đã duyệt thiếu hóa đơn và hóa
+              đơn sai trạng thái trong khoảng ngày chọn.
+            </p>
+          </div>
+        </div>
+        <div class="status-chart-wrap">
+          <div
+            class="status-donut"
+            id="status-donut"
+            role="img"
+            aria-label="Biểu đồ tròn hóa đơn theo trạng thái"
+          >
+            <span id="status-total">0<br /><small>hồ sơ</small></span>
+          </div>
+          <div id="status-legend" class="status-legend"></div>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Hóa đơn phát hành</span>
@@ -177,6 +295,34 @@
           </div>
         </div>
 
+        <div class="panel slow-products-panel">
+          <div class="section-heading">
+            <div>
+              <h2>Sản phẩm bán chậm</h2>
+              <p class="section-subtitle">
+                Xếp hạng 10 sản phẩm có số lượng bán thấp nhất trong kỳ (kể cả
+                chưa bán). Sản phẩm mới tạo trong kỳ được gắn nhãn “Mới” và xếp
+                sau.
+              </p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data data-compact">
+              <thead>
+                <tr>
+                  <th>Sản phẩm</th>
+                  <th>Đã bán</th>
+                  <th>Doanh thu</th>
+                </tr>
+              </thead>
+              <tbody id="slow-body">
+                <tr>
+                  <td class="empty-row" colspan="3">Đang tải...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
         <div class="panel low-stock-panel">
           <div class="section-heading">
             <div>
@@ -219,6 +365,7 @@
 
     <script>
       const topBody = document.getElementById("top-body");
+      const slowBody = document.getElementById("slow-body");
       const customersBody = document.getElementById("customers-body");
       const lowList = document.getElementById("low-list");
       const chartBars = document.getElementById("chart-bars");
@@ -364,6 +511,102 @@
           .join("");
       }
 
+      function renderSlowProducts(products) {
+        if (!products || !products.length) {
+          slowBody.innerHTML =
+            '<tr><td class="empty-row" colspan="3">Chưa có sản phẩm.</td></tr>';
+          return;
+        }
+        slowBody.innerHTML = products
+          .map(
+            (p, i) => `
+          <tr><td><strong>${i + 1}. ${escapeHtml(p.name)}</strong>${p.is_new ? ' <span class="kpi-chip kpi-chip-ok">Mới</span>' : ""}</td>
+          <td>${p.quantity}</td><td class="money">${money(p.revenue)}</td></tr>`,
+          )
+          .join("");
+      }
+
+      function renderStatusDonut(status) {
+        const items = [
+          {
+            key: "issued",
+            label: "Đã phát hành",
+            color: "#16a34a",
+            value: Number(status.issued || 0),
+          },
+          {
+            key: "voided",
+            label: "Đã hủy",
+            color: "#ef4444",
+            value: Number(status.voided || 0),
+          },
+          {
+            key: "missing",
+            label: "Thiếu hóa đơn",
+            color: "#f59e0b",
+            value: Number(status.missing || 0),
+          },
+          {
+            key: "invalid",
+            label: "Sai trạng thái đơn",
+            color: "#64748b",
+            value: Number(status.invalid || 0),
+          },
+        ];
+        const total = items.reduce((sum, item) => sum + item.value, 0);
+        document.getElementById("status-total").innerHTML =
+          `${total}<br><small>hồ sơ</small>`;
+        let cursor = 0;
+        const segments = items.map((item) => {
+          const start = cursor;
+          cursor += total ? (item.value / total) * 100 : 0;
+          return `${item.color} ${start}% ${cursor}%`;
+        });
+        document.getElementById("status-donut").style.background = total
+          ? `conic-gradient(${segments.join(",")})`
+          : "conic-gradient(#d1d5db 0 100%)";
+        document.getElementById("status-legend").innerHTML = items
+          .map(
+            (item) =>
+              `<div class="status-legend-row"><i style="background:${item.color}"></i><span>${item.label}</span><b>${item.value}</b></div>`,
+          )
+          .join("");
+      }
+
+      function renderBusinessAlerts(kpis, lowStock, threshold) {
+        const alerts = [];
+        if (
+          kpis.month_growth_percent !== null &&
+          kpis.month_growth_percent < 0
+        ) {
+          alerts.push(
+            `Doanh thu tháng đang xem giảm ${Math.abs(kpis.month_growth_percent).toFixed(1)}% so với tháng trước cùng số ngày.`,
+          );
+        }
+        if (kpis.uninvoiced_orders > 0) {
+          alerts.push(
+            `${kpis.uninvoiced_orders} đơn đã duyệt trong kỳ chưa có hóa đơn hiệu lực (${money(kpis.uninvoiced_revenue)}); cần đối soát tại trang Hóa đơn.`,
+          );
+        }
+        if (lowStock && lowStock.length) {
+          alerts.push(
+            `${lowStock.length} sản phẩm có tồn kho ≤ ${threshold}; cần kiểm tra và bổ sung.`,
+          );
+        }
+        if (!alerts.length)
+          alerts.push(
+            "Chưa phát hiện cảnh báo doanh thu giảm hoặc tồn kho thấp.",
+          );
+        document.getElementById("business-alerts").innerHTML = alerts
+          .map((msg) => `<p class="business-alert">${escapeHtml(msg)}</p>`)
+          .join("");
+        const growth = kpis.month_growth_percent;
+        document.getElementById("month-comparison").innerHTML = `
+          <div><span>Doanh thu tháng đang xem</span><b>${money(kpis.current_month_revenue || 0)}</b></div>
+          <div><span>Tháng trước (cùng số ngày)</span><b>${money(kpis.previous_month_revenue || 0)}</b></div>
+          <div><span>Biến động</span><b>${growth === null ? "Chưa đủ dữ liệu" : (growth >= 0 ? "+" : "") + growth.toFixed(1) + "%"}</b></div>`;
+      }
+
       function renderTopCustomers(customers) {
         if (!customers || !customers.length) {
           customersBody.innerHTML =
@@ -444,8 +687,32 @@
             data.kpis.pending;
           document.getElementById("kpi-customers").textContent =
             data.kpis.customers;
+          const created = data.order_status || {};
+          document.getElementById("kpi-created-pending").textContent =
+            created.pending ?? 0;
+          document.getElementById("kpi-created-approved").textContent =
+            created.approved ?? 0;
+          document.getElementById("kpi-created-cancelled").textContent =
+            created.cancelled ?? 0;
           document.getElementById("kpi-invoices").textContent =
             data.kpis.invoices ?? 0;
+          const reversed = Number(data.kpis.reversed_revenue || 0);
+          document.getElementById("kpi-reversed").textContent =
+            reversed > 0
+              ? "Hoàn " +
+                money(reversed) +
+                " do hủy " +
+                (data.kpis.cancelled_after_approval || 0) +
+                " đơn đã duyệt"
+              : "Không có doanh thu bị hoàn do hủy đơn đã duyệt";
+          const uninv = Number(data.kpis.uninvoiced_orders || 0);
+          document.getElementById("kpi-uninvoiced").textContent =
+            uninv > 0
+              ? uninv +
+                " đơn duyệt chưa có hóa đơn (" +
+                money(data.kpis.uninvoiced_revenue || 0) +
+                ")"
+              : "Mọi đơn đã duyệt trong kỳ đều có hóa đơn";
           document.getElementById("kpi-aov").textContent = money(
             data.kpis.average_order_value || 0,
           );
@@ -461,6 +728,13 @@
 
           renderChart(data.revenue_by_day);
           renderTopProducts(data.top_products);
+          renderSlowProducts(data.slow_products);
+          renderStatusDonut(data.invoice_status);
+          renderBusinessAlerts(
+            data.kpis,
+            data.low_stock,
+            data.low_stock_threshold,
+          );
           renderTopCustomers(data.top_customers);
           renderLowStock(data.low_stock, data.low_stock_threshold);
         } catch (error) {
