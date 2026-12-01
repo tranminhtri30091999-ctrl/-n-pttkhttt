@@ -107,18 +107,106 @@ SELECT o.id, 'cancelled', CASE WHEN o.approved_at IS NULL THEN 'pending' ELSE 'a
 
 # Bảng/cột do TV1-TV4 tạo (schema.sql + migration của db_helper) mà TV5 cần có sẵn.
 _REQUIRED_TABLES = {"orders", "invoices", "invoice_items", "invoice_events"}
-_REQUIRED_COLUMNS = {"status", "total_snapshot", "voided_at"}  # của bảng invoices
+_REQUIRED_COLUMNS = {"status", "total_snapshot", "voided_at"}
 
 
-def _prerequisites_ready(conn):
-    """True khi CSDL đã khởi tạo và migration của db_helper đã chạy."""
-    tables = {
-        r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-    }
-    if not _REQUIRED_TABLES <= tables:
+def _migrate_tv5(conn):
+    """Bổ sung schema TV5 cho DB cũ; không phụ thuộc init_db sửa bảng của TV1-TV4."""
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"orders", "invoices", "order_items", "products", "users"} <= tables:
         return False
+
     cols = {r[1] for r in conn.execute("PRAGMA table_info(invoices)")}
-    return _REQUIRED_COLUMNS <= cols
+    additions = {
+        "status": "TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued','voided'))",
+        "voided_at": "TEXT",
+        "void_reason": "TEXT",
+        "total_snapshot": "REAL",
+        "customer_name_snapshot": "TEXT",
+        "receiver_name_snapshot": "TEXT",
+        "receiver_phone_snapshot": "TEXT",
+        "receiver_address_snapshot": "TEXT",
+    }
+    for name, declaration in additions.items():
+        if name not in cols:
+            conn.execute(f"ALTER TABLE invoices ADD COLUMN {name} {declaration}")
+
+    conn.executescript("""
+      CREATE TABLE IF NOT EXISTS invoice_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_id INTEGER NOT NULL,
+        product_id INTEGER,
+        product_name TEXT NOT NULL,
+        quantity INTEGER NOT NULL CHECK(quantity > 0),
+        unit_price REAL NOT NULL CHECK(unit_price >= 0),
+        FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id,id);
+      CREATE TABLE IF NOT EXISTS invoice_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_id INTEGER NOT NULL,
+        event_type TEXT NOT NULL,
+        actor_username TEXT NOT NULL DEFAULT 'system',
+        details TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY(invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
+      );
+      CREATE INDEX IF NOT EXISTS idx_invoice_events_invoice ON invoice_events(invoice_id,id);
+    """)
+
+    # Backfill snapshot and item details once for invoices already present.
+    conn.execute("""UPDATE invoices SET
+      total_snapshot=COALESCE(total_snapshot,(SELECT total FROM orders WHERE id=invoices.order_id)),
+      customer_name_snapshot=COALESCE(customer_name_snapshot,(SELECT u.username FROM orders o LEFT JOIN users u ON u.id=o.customer_id WHERE o.id=invoices.order_id)),
+      receiver_name_snapshot=COALESCE(receiver_name_snapshot,(SELECT receiver_name FROM orders WHERE id=invoices.order_id)),
+      receiver_phone_snapshot=COALESCE(receiver_phone_snapshot,(SELECT receiver_phone FROM orders WHERE id=invoices.order_id)),
+      receiver_address_snapshot=COALESCE(receiver_address_snapshot,(SELECT receiver_address FROM orders WHERE id=invoices.order_id))""")
+    conn.execute("""INSERT INTO invoice_items(invoice_id,product_id,product_name,quantity,unit_price)
+      SELECT i.id, oi.product_id, COALESCE(p.name,'Sản phẩm không còn trong danh mục'),oi.quantity,oi.price
+      FROM invoices i JOIN order_items oi ON oi.order_id=i.order_id
+      LEFT JOIN products p ON p.id=oi.product_id
+      WHERE NOT EXISTS (SELECT 1 FROM invoice_items ii WHERE ii.invoice_id=i.id)""")
+    conn.execute("""INSERT INTO invoice_events(invoice_id,event_type,actor_username,details,created_at)
+      SELECT i.id, CASE WHEN i.status='voided' THEN 'voided' ELSE 'legacy_import' END,
+             'unknown','Hóa đơn có sẵn trước khi khởi tạo nhật ký TV5',
+             COALESCE(i.voided_at,i.issued_at,datetime('now','localtime'))
+      FROM invoices i WHERE NOT EXISTS (SELECT 1 FROM invoice_events e WHERE e.invoice_id=i.id)""")
+
+    conn.executescript(DDL)
+    conn.executescript("""
+      CREATE TRIGGER IF NOT EXISTS tv5_invoice_snapshot_after_insert
+      AFTER INSERT ON invoices
+      BEGIN
+        UPDATE invoices SET
+          total_snapshot=(SELECT total FROM orders WHERE id=NEW.order_id),
+          customer_name_snapshot=(SELECT COALESCE(u.username,'Khách hàng') FROM orders o LEFT JOIN users u ON u.id=o.customer_id WHERE o.id=NEW.order_id),
+          receiver_name_snapshot=(SELECT receiver_name FROM orders WHERE id=NEW.order_id),
+          receiver_phone_snapshot=(SELECT receiver_phone FROM orders WHERE id=NEW.order_id),
+          receiver_address_snapshot=(SELECT receiver_address FROM orders WHERE id=NEW.order_id)
+        WHERE id=NEW.id;
+        INSERT INTO invoice_items(invoice_id,product_id,product_name,quantity,unit_price)
+        SELECT NEW.id,oi.product_id,COALESCE(p.name,'Sản phẩm không còn trong danh mục'),oi.quantity,oi.price
+        FROM order_items oi LEFT JOIN products p ON p.id=oi.product_id WHERE oi.order_id=NEW.order_id;
+        INSERT INTO invoice_events(invoice_id,event_type,actor_username,details,created_at)
+        VALUES(NEW.id,'issued','system','Hóa đơn được phát hành',COALESCE(NEW.issued_at,datetime('now','localtime')));
+      END;
+      CREATE TRIGGER IF NOT EXISTS tv5_invoice_event_after_void
+      AFTER UPDATE OF status ON invoices
+      WHEN OLD.status='issued' AND NEW.status='voided'
+      BEGIN
+        INSERT INTO invoice_events(invoice_id,event_type,actor_username,details,created_at)
+        VALUES(NEW.id,'voided','system',COALESCE(NEW.void_reason,'Hóa đơn bị hủy'),COALESCE(NEW.voided_at,datetime('now','localtime')));
+      END;
+      CREATE TRIGGER IF NOT EXISTS tv5_void_invoice_when_order_cancelled
+      AFTER UPDATE OF status ON orders
+      WHEN NEW.status='cancelled' AND OLD.status<>'cancelled'
+      BEGIN
+        UPDATE invoices SET status='voided',voided_at=datetime('now','localtime'),
+          void_reason=COALESCE(NULLIF(void_reason,''),'Đơn hàng liên kết đã bị hủy')
+        WHERE order_id=NEW.id AND status='issued';
+      END;
+    """)
+    return True
 
 
 def ensure_schema():
@@ -137,9 +225,9 @@ def ensure_schema():
             return True
         conn = sqlite3.connect(path, timeout=10)
         try:
-            if not _prerequisites_ready(conn):
+            if not _migrate_tv5(conn):
+                conn.rollback()
                 return False
-            conn.executescript(DDL)
             conn.executescript(BACKFILL)
             conn.commit()
             _READY.add(path)
