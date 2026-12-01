@@ -70,11 +70,11 @@
         </div>
       </header>
 
-
       <section class="kpi-grid bills-kpi-grid" aria-label="Chỉ số hóa đơn">
         <div class="kpi-card">
           <span class="kpi-label">Hóa đơn trong kỳ</span>
           <strong class="kpi-value" id="kpi-count">0</strong>
+          <span class="kpi-footnote" id="kpi-items">0 dòng mặt hàng</span>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Tổng tiền trong kỳ</span>
@@ -95,9 +95,14 @@
               Chỉ hiển thị hóa đơn đã được phát hành.
             </p>
           </div>
-          <span class="result-hint" id="bills-result-hint" aria-live="polite"
-            >Đang đồng bộ dữ liệu</span
-          >
+          <div class="section-tools">
+            <span class="result-hint" id="bills-result-hint" aria-live="polite"
+              >Đang đồng bộ dữ liệu</span
+            >
+            <button class="btn btn-export" id="export-invoices" type="button">
+              Xuất CSV
+            </button>
+          </div>
         </div>
         <div class="table-scroll">
           <table class="data">
@@ -186,8 +191,7 @@
             const whoName = document.getElementById("who-name");
             if (whoName) whoName.textContent = data.user.username;
           }
-        } catch (error) {
-        }
+        } catch (error) {}
       }
 
       let invoicesCache = [];
@@ -204,7 +208,7 @@
           <td>
             <div class="row-actions">
               <button class="btn btn-print"
-                      onclick="openInvoice(${invoice.id})">Xem / In</button>
+                      onclick="openInvoice(${invoice.id})">Xem / In / PDF</button>
             </div>
           </td>
         </tr>`;
@@ -242,6 +246,8 @@
             data.kpis.revenue,
           );
           document.getElementById("kpi-all").textContent = data.kpis.all_count;
+          document.getElementById("kpi-items").textContent =
+            (data.kpis.items || 0) + " dòng mặt hàng";
 
           if (!data.invoices.length) {
             billsBody.innerHTML =
@@ -270,7 +276,8 @@
             (item) => `
         <tr>
           <td>${escapeHtml(item.name)}</td>
-          <td>x${item.quantity}</td>
+          <td>${item.quantity}</td>
+          <td>${money(item.price)}</td>
           <td>${money(item.price * item.quantity)}</td>
         </tr>`,
           )
@@ -286,19 +293,22 @@
           <div><span>Mã đơn</span><b>#${inv.order_id}</b></div>
           <div><span>Khách hàng</span><b>${escapeHtml(inv.customer)}</b></div>
           <div><span>Thời gian</span><b>${escapeHtml(inv.issued_at)}</b></div>
+          ${inv.receiver_name ? `<div><span>Người nhận</span><b>${escapeHtml(inv.receiver_name)}</b></div>` : ""}
+          ${inv.receiver_phone ? `<div><span>Số điện thoại</span><b>${escapeHtml(inv.receiver_phone)}</b></div>` : ""}
+          ${inv.receiver_address ? `<div class="inv-address"><span>Địa chỉ</span><b>${escapeHtml(inv.receiver_address)}</b></div>` : ""}
         </div>
         <table class="inv-table">
           <thead>
-            <tr><th>Sản phẩm</th><th>SL</th><th>Thành tiền</th></tr>
+            <tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr>
           </thead>
-          <tbody>${rows || '<tr><td colspan="3">Không có chi tiết mặt hàng.</td></tr>'}</tbody>
+          <tbody>${rows || '<tr><td colspan="4">Không có chi tiết mặt hàng.</td></tr>'}</tbody>
         </table>
         <div class="inv-total">
           <span>Tổng cộng</span><span>${money(inv.total)}</span>
         </div>
         <div class="modal-actions">
           <button class="btn btn-print" type="button"
-                  onclick="window.print()">In phiếu</button>
+                  onclick="window.print()">In / Lưu PDF</button>
           <button class="btn btn-cancel" type="button"
                   onclick="closeInvoice()">Đóng</button>
         </div>`;
@@ -351,6 +361,22 @@
           );
         }),
       );
+
+      document
+        .getElementById("export-invoices")
+        .addEventListener("click", () => {
+          if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
+            alert("Vui lòng chọn khoảng ngày hợp lệ trước khi xuất.");
+            return;
+          }
+          const params = new URLSearchParams();
+          if (searchInput.value.trim())
+            params.set("search", searchInput.value.trim());
+          if (dateFrom.value) params.set("from", dateFrom.value);
+          if (dateTo.value) params.set("to", dateTo.value);
+          window.location.href =
+            "/staff/api/invoices/export.csv?" + params.toString();
+        });
 
       async function logout() {
         await fetch("/admin/logout", {

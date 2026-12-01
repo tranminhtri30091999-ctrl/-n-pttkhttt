@@ -7,14 +7,29 @@
     <link rel="stylesheet" href="/static/css/admin.css" />
     <link rel="stylesheet" href="/static/css/staff.css" />
     <style>
-      .kpi-sub { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.55rem; }
-      .kpi-chip {
-        display: inline-flex; align-items: center; gap: 0.25rem;
-        padding: 0.18rem 0.55rem; border-radius: 999px;
-        font-size: 0.78rem; font-weight: 700;
+      .kpi-sub {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.55rem;
       }
-      .kpi-chip-ok { background: #e3f4e8; color: var(--ok); }
-      .kpi-chip-danger { background: #fbe4e2; color: var(--danger); }
+      .kpi-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.18rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+      }
+      .kpi-chip-ok {
+        background: #e3f4e8;
+        color: var(--ok);
+      }
+      .kpi-chip-danger {
+        background: #fbe4e2;
+        color: var(--danger);
+      }
     </style>
   </head>
   <body class="admin">
@@ -54,6 +69,9 @@
             <span class="dr-label">Đến ngày</span>
             <input type="date" id="date-to" aria-label="Đến ngày" />
           </div>
+          <button class="btn btn-export" id="export-dashboard" type="button">
+            Xuất báo cáo CSV
+          </button>
         </div>
       </header>
 
@@ -65,22 +83,37 @@
         <div class="kpi-card">
           <span class="kpi-label">Doanh thu trong kỳ</span>
           <strong class="kpi-value" id="kpi-revenue">0Đ</strong>
+          <span class="kpi-footnote" id="kpi-growth"
+            >Chưa có dữ liệu kỳ trước</span
+          >
         </div>
         <div class="kpi-card">
           <span class="kpi-label">Đơn hàng trong kỳ</span>
           <strong class="kpi-value" id="kpi-orders">0</strong>
           <div class="kpi-sub">
-            <span class="kpi-chip kpi-chip-ok">Đã duyệt: <b id="kpi-approved">0</b></span>
-            <span class="kpi-chip kpi-chip-danger">Đã hủy: <b id="kpi-cancelled">0</b></span>
+            <span class="kpi-chip kpi-chip-ok"
+              >Đã duyệt: <b id="kpi-approved">0</b></span
+            >
+            <span class="kpi-chip kpi-chip-danger"
+              >Đã hủy: <b id="kpi-cancelled">0</b></span
+            >
           </div>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Đơn chờ duyệt</span>
+          <span class="kpi-label">Đơn chờ duyệt trong kỳ</span>
           <strong class="kpi-value" id="kpi-pending">0</strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">Khách hàng</span>
+          <span class="kpi-label">Khách có đơn trong kỳ</span>
           <strong class="kpi-value" id="kpi-customers">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Hóa đơn phát hành</span>
+          <strong class="kpi-value" id="kpi-invoices">0</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Giá trị đơn trung bình</span>
+          <strong class="kpi-value" id="kpi-aov">0Đ</strong>
         </div>
       </section>
 
@@ -155,11 +188,38 @@
             <p class="empty-row">Đang tải dữ liệu...</p>
           </div>
         </div>
+        <div class="panel top-customers-panel">
+          <div class="section-heading">
+            <div>
+              <h2>Khách hàng nổi bật</h2>
+              <p class="section-subtitle">
+                Xếp hạng theo doanh thu từ đơn đã duyệt.
+              </p>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="data data-compact">
+              <thead>
+                <tr>
+                  <th>Khách hàng</th>
+                  <th>Số đơn</th>
+                  <th>Doanh thu</th>
+                </tr>
+              </thead>
+              <tbody id="customers-body" aria-live="polite">
+                <tr>
+                  <td class="empty-row" colspan="3">Đang tải dữ liệu...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
     </main>
 
     <script>
       const topBody = document.getElementById("top-body");
+      const customersBody = document.getElementById("customers-body");
       const lowList = document.getElementById("low-list");
       const chartBars = document.getElementById("chart-bars");
       const chartX = document.getElementById("chart-x");
@@ -231,8 +291,7 @@
             const whoName = document.getElementById("who-name");
             if (whoName) whoName.textContent = data.user.username;
           }
-        } catch (error) {
-        }
+        } catch (error) {}
       }
 
       function renderChart(series) {
@@ -305,6 +364,24 @@
           .join("");
       }
 
+      function renderTopCustomers(customers) {
+        if (!customers || !customers.length) {
+          customersBody.innerHTML =
+            '<tr><td class="empty-row" colspan="3">Chưa có khách hàng phát sinh đơn đã duyệt trong kỳ.</td></tr>';
+          return;
+        }
+        customersBody.innerHTML = customers
+          .map(
+            (customer, index) => `
+          <tr>
+            <td><strong>${index + 1}. ${escapeHtml(customer.username)}</strong></td>
+            <td>${customer.orders}</td>
+            <td class="money">${money(customer.revenue)}</td>
+          </tr>`,
+          )
+          .join("");
+      }
+
       function renderLowStock(products, threshold) {
         document.getElementById("low-title").textContent =
           "Sắp hết hàng (tồn kho ≤ " + threshold + ")";
@@ -367,11 +444,24 @@
             data.kpis.pending;
           document.getElementById("kpi-customers").textContent =
             data.kpis.customers;
+          document.getElementById("kpi-invoices").textContent =
+            data.kpis.invoices ?? 0;
+          document.getElementById("kpi-aov").textContent = money(
+            data.kpis.average_order_value || 0,
+          );
+          const growth = data.kpis.revenue_growth_percent;
+          document.getElementById("kpi-growth").textContent =
+            growth === null
+              ? "Chưa có doanh thu ở kỳ trước"
+              : (growth >= 0 ? "Tăng " : "Giảm ") +
+                Math.abs(growth).toFixed(1) +
+                "% so với kỳ trước";
           document.getElementById("chart-range").textContent =
             "(" + data.range.from + " → " + data.range.to + ")";
 
           renderChart(data.revenue_by_day);
           renderTopProducts(data.top_products);
+          renderTopCustomers(data.top_customers);
           renderLowStock(data.low_stock, data.low_stock_threshold);
         } catch (error) {
           if (
@@ -380,9 +470,24 @@
           ) {
             topBody.innerHTML = `<tr><td class="empty-row" colspan="3">${escapeHtml(error.message)}</td></tr>`;
             lowList.innerHTML = `<p class="empty-row">${escapeHtml(error.message)}</p>`;
+            customersBody.innerHTML = `<tr><td class="empty-row" colspan="3">${escapeHtml(error.message)}</td></tr>`;
           }
         }
       }
+
+      document
+        .getElementById("export-dashboard")
+        .addEventListener("click", () => {
+          if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
+            alert("Vui lòng chọn khoảng ngày hợp lệ trước khi xuất báo cáo.");
+            return;
+          }
+          const params = new URLSearchParams();
+          if (dateFrom.value) params.set("from", dateFrom.value);
+          if (dateTo.value) params.set("to", dateTo.value);
+          window.location.href =
+            "/staff/api/dashboard/export.csv?" + params.toString();
+        });
 
       dateFrom.addEventListener("change", loadDashboard);
       dateTo.addEventListener("change", loadDashboard);
