@@ -16,7 +16,6 @@ def list_orders(search="", date_from="", date_to=""):
     try:
         clauses = []
         params = []
-
         search = (search or "").strip()
         if search:
             like = f"%{search}%"
@@ -27,76 +26,50 @@ def list_orders(search="", date_from="", date_to=""):
                 "  WHERE oi.order_id = o.id AND p.name LIKE ?))"
             )
             params.extend([like, like])
-
         if date_from:
             clauses.append("date(o.created_at) >= date(?)")
             params.append(date_from)
         if date_to:
             clauses.append("date(o.created_at) <= date(?)")
             params.append(date_to)
-
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = db.execute(
-            f"""
-            SELECT o.id, o.customer_id, o.status, o.total, o.created_at,
-                   o.receiver_name, o.receiver_phone, o.receiver_address,
-                   u.username AS customer
-              FROM orders o
-              LEFT JOIN users u ON u.id = o.customer_id
-              {where}
-              ORDER BY o.id DESC
-            """,
+            f"""SELECT o.id, o.customer_id, o.status, o.total, o.created_at,
+                       o.receiver_name, o.receiver_phone, o.receiver_address,
+                       u.username AS customer
+                  FROM orders o LEFT JOIN users u ON u.id = o.customer_id
+                  {where} ORDER BY o.id DESC""",
             params,
         ).fetchall()
-
         orders = []
         for row in rows:
             items = db.execute(
-                """
-                SELECT COALESCE(p.name, 'Sản phẩm đã ngừng kinh doanh') AS name,
-                       oi.quantity
-                  FROM order_items oi
-                  LEFT JOIN products p ON p.id = oi.product_id
-                 WHERE oi.order_id = ?
-                """,
+                """SELECT COALESCE(p.name, 'Sản phẩm đã ngừng kinh doanh') AS name,
+                          oi.quantity FROM order_items oi
+                     LEFT JOIN products p ON p.id = oi.product_id
+                    WHERE oi.order_id = ?""",
                 (row["id"],),
             ).fetchall()
-            orders.append(
-                {
-                    "id": row["id"],
-                    "customer": row["customer"] or f"Khách hàng #{row['customer_id']}",
-                    "status": row["status"],
-                    "status_label": STATUS_LABELS.get(row["status"], row["status"]),
-                    "total": row["total"],
-                    "created_at": row["created_at"],
-                    "receiver": (
-                        {
-                            "name": row["receiver_name"],
-                            "phone": row["receiver_phone"] or "",
-                            "address": row["receiver_address"] or "",
-                        }
-                        if row["receiver_name"]
-                        else None
-                    ),
-                    "items": [
-                        {"name": item["name"], "quantity": item["quantity"]}
-                        for item in items
-                    ],
-                }
-            )
-
+            orders.append({
+                "id": row["id"],
+                "customer": row["customer"] or f"Khách hàng #{row['customer_id']}",
+                "status": row["status"],
+                "status_label": STATUS_LABELS.get(row["status"], row["status"]),
+                "total": row["total"],
+                "created_at": row["created_at"],
+                "receiver": ({
+                    "name": row["receiver_name"],
+                    "phone": row["receiver_phone"] or "",
+                    "address": row["receiver_address"] or "",
+                } if row["receiver_name"] else None),
+                "items": [{"name": item["name"], "quantity": item["quantity"]} for item in items],
+            })
         kpis = {
-            "pending": db.execute(
-                "SELECT COUNT(*) FROM orders WHERE status = 'pending'"
-            ).fetchone()[0],
+            "pending": db.execute("SELECT COUNT(*) FROM orders WHERE status = 'pending'").fetchone()[0],
             "approved_today": db.execute(
-                "SELECT COUNT(*) FROM orders"
-                " WHERE status = 'approved'"
-                " AND date(approved_at) = date('now', 'localtime')"
+                "SELECT COUNT(*) FROM orders WHERE status = 'approved' AND date(approved_at) = date('now', 'localtime')"
             ).fetchone()[0],
-            "stock": db.execute(
-                "SELECT COALESCE(SUM(stock), 0) FROM products"
-            ).fetchone()[0],
+            "stock": db.execute("SELECT COALESCE(SUM(stock), 0) FROM products").fetchone()[0],
         }
         return {"ok": True, "orders": orders, "kpis": kpis}
     finally:
@@ -135,8 +108,7 @@ def create_reserved_order(user_id, cart, name, phone, address):
         total = 0.0
         for product_id, quantity in sorted(normalized.items()):
             product = db.execute(
-                "SELECT id, name, price, stock FROM products WHERE id = ?",
-                (product_id,),
+                "SELECT id, name, price, stock FROM products WHERE id = ?", (product_id,)
             ).fetchone()
             if product is None:
                 db.rollback()
@@ -192,15 +164,12 @@ def approve_order(order_id):
         if order["status"] != "pending":
             db.rollback()
             return {"ok": False, "error": "Chỉ duyệt được đơn đang chờ duyệt"}
-
         items = db.execute(
-            "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
-            (order_id,),
+            "SELECT product_id, quantity FROM order_items WHERE order_id = ?", (order_id,)
         ).fetchall()
         if not items:
             db.rollback()
             return {"ok": False, "error": "Đơn hàng không có sản phẩm nào"}
-
         if not order["stock_reserved"]:
             for item in items:
                 qty = item["quantity"]
@@ -214,13 +183,11 @@ def approve_order(order_id):
                 if cursor.rowcount != 1:
                     db.rollback()
                     return {"ok": False, "error": "Không đủ tồn kho để duyệt đơn hàng"}
-
         db.execute(
             "UPDATE orders SET status = 'approved', stock_reserved = 1,"
             " approved_at = datetime('now', 'localtime') WHERE id = ?",
             (order_id,),
         )
-        # Preserve main's invoice-on-approval behavior.
         db.execute(
             "INSERT OR IGNORE INTO invoices (order_id, issued_at)"
             " VALUES (?, datetime('now', 'localtime'))",
@@ -263,13 +230,10 @@ def cancel_order(order_id, customer_id=None):
             db.rollback()
             return {"ok": False, "error": "Không thể hủy đơn hàng ở trạng thái hiện tại"}
 
-        # New pending orders reserve stock at checkout. Approved legacy orders have
-        # already had stock deducted by the original main workflow.
         should_release = bool(order["stock_reserved"]) or status == "approved"
         if should_release:
             items = db.execute(
-                "SELECT product_id, quantity FROM order_items WHERE order_id = ?",
-                (order_id,),
+                "SELECT product_id, quantity FROM order_items WHERE order_id = ?", (order_id,)
             ).fetchall()
             for item in items:
                 if item["quantity"] is None or item["quantity"] <= 0:
@@ -282,7 +246,6 @@ def cancel_order(order_id, customer_id=None):
                 if cursor.rowcount != 1:
                     db.rollback()
                     return {"ok": False, "error": "Sản phẩm trong đơn hàng không còn tồn tại"}
-
         db.execute(
             "UPDATE orders SET status = 'cancelled', stock_reserved = 0 WHERE id = ?",
             (order_id,),

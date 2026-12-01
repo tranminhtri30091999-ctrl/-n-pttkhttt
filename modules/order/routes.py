@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, render_template, request
+from flask import Blueprint, jsonify
 
 from modules.admin.routes import role_required
 from modules.order import services
@@ -7,16 +7,12 @@ order_bp = Blueprint("order", __name__)
 
 
 def _action_response(result):
-    """Trả JSON kèm mã HTTP phù hợp khi thao tác duyệt/hủy đơn thất bại."""
     if result.get("ok"):
         return jsonify(result)
     error = result.get("error", "")
     if "Không tìm thấy" in error:
         status = 404
-    elif any(
-        hint in error
-        for hint in ("tồn kho", "ngừng kinh doanh", "Chỉ duyệt được", "đã bị hủy", "trạng thái")
-    ):
+    elif any(hint in error for hint in ("tồn kho", "ngừng kinh doanh", "Chỉ duyệt được", "đã bị hủy", "trạng thái", "Số lượng")):
         status = 409
     else:
         status = 400
@@ -26,12 +22,14 @@ def _action_response(result):
 @order_bp.route("/orders.html")
 @role_required("staff", "admin")
 def orders_page():
+    from flask import render_template
     return render_template("staff/orders.html", active_nav="orders")
 
 
 @order_bp.route("/api/orders", methods=["GET"])
 @role_required("staff", "admin")
 def list_orders():
+    from flask import request
     result = services.list_orders(
         search=request.args.get("search", ""),
         date_from=request.args.get("from", ""),
