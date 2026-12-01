@@ -1,5 +1,7 @@
 import os
+import re
 import sqlite3
+import unicodedata
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "database.db")
@@ -11,6 +13,29 @@ def get_db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def _slugify(text):
+    """'Trà sữa truyền thống' -> 'tra-sua-truyen-thong' để khớp tên tệp ảnh."""
+    text = (text or "").strip().lower().replace("đ", "d")
+    text = unicodedata.normalize("NFD", text)
+    text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+
+
+def _seed_image_map():
+    """Đọc cặp (tên sản phẩm, image_url) từ seed_data.sql để ghép ảnh cho bản ghi cũ."""
+    if not os.path.exists(SEED_PATH):
+        return {}
+    pairing = {}
+    with open(SEED_PATH, "r", encoding="utf-8") as f:
+        for line in f:
+            if "'/static/images/products/" not in line:
+                continue
+            match = re.match(r"\s*\(\s*\d+,\s*'([^']*)'.*'(/static/images/products/[^']+)'", line)
+            if match:
+                pairing[match.group(1)] = match.group(2)
+    return pairing
 
 
 def _migrate(conn):
@@ -41,6 +66,43 @@ def _migrate(conn):
         new_fs = os.path.join(BASE_DIR, new_url.lstrip("/").replace("/", os.sep))
         if not os.path.exists(old_fs) and os.path.exists(new_fs):
             conn.execute("UPDATE products SET image_url = ? WHERE id = ?", (new_url, row[0]))
+
+    # Điền ảnh thật cho bản ghi cũ: database tạo trước khi seed_data.sql có image_url
+    # (INSERT OR IGNORE không cập nhật hàng đã tồn tại) nên cột còn trống.
+    # Khớp theo tên sản phẩm -> tệp trong static/images/products; chỉ ghi khi tệp tồn tại.
+    image_dir = os.path.join(BASE_DIR, "static", "images", "products")
+    if os.path.isdir(image_dir):
+        slug_to_file = {}
+        for fname in sorted(os.listdir(image_dir)):
+            ext = os.path.splitext(fname)[1].lower()
+            if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+                slug_to_file.setdefault(_slugify(os.path.splitext(fname)[0]), fname)
+
+        seed_images = _seed_image_map()
+
+        def _file_exists(url):
+            fs_path = os.path.join(BASE_DIR, url.lstrip("/").replace("/", os.sep))
+            return os.path.exists(fs_path)
+
+        for row in conn.execute("SELECT id, name, image_url FROM products").fetchall():
+            current = (row["image_url"] or "").strip()
+            if current and _file_exists(current):
+                continue  # Ảnh hiện có còn hiệu lực thì giữ nguyên.
+
+            # Ưu tiên cặp (tên, ảnh) khai báo trong seed, sau đó mới khớp theo slug tên tệp.
+            name = row["name"] or ""
+            candidate = seed_images.get(name)
+            if not candidate or not _file_exists(candidate):
+                fname = slug_to_file.get(_slugify(name))
+                if fname:
+                    candidate = f"/static/images/products/{fname}"
+                else:
+                    candidate = None
+            if candidate:
+                conn.execute(
+                    "UPDATE products SET image_url = ? WHERE id = ?",
+                    (candidate, row["id"]),
+                )
 
     # Hóa đơn đi theo đơn đã duyệt: bù cho các đơn duyệt chưa phát hành hóa đơn.
     conn.execute(
