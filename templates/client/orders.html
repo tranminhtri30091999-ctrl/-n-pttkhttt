@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lịch sử đơn hàng - Milky Leaf</title>
+  <link rel="stylesheet" href="../../static/css/client.css" />
+  <link rel="stylesheet" href="../../static/css/shop-enhancements.css" />
+</head>
+<body>
+  <header class="site-header"><a class="brand" href="/client/index.html">🧋 Milky Leaf</a><nav class="site-nav"><a href="/client/index.html">Trang chủ</a><a href="/client/storeproduct.html">Sản phẩm</a><a href="/client/checkout.html">Giỏ hàng</a><a class="active" href="/client/orders.html">Đơn hàng của tôi</a></nav><div class="auth-actions"><a class="btn btn-secondary" href="/client/login.html">Đăng nhập</a><a class="btn btn-secondary" href="/client/register.html">Đăng ký</a></div></header>
+  <main><section class="section"><h1>Lịch sử đơn hàng</h1><p class="muted">Theo dõi đơn hàng của bạn. Đơn đang chờ duyệt có thể được hủy.</p><div class="status-banner" id="orders-message" role="status">Đang tải lịch sử...</div><div class="order-list" id="order-list"></div></section></main>
+  <footer class="site-footer"><p>© 2026 Milky Leaf. All rights reserved.</p></footer>
+  <script src="../../static/js/client.js"></script>
+  <script>
+    const ordersMessage = document.getElementById('orders-message');
+    const orderList = document.getElementById('order-list');
+    const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    const money = value => new Intl.NumberFormat('vi-VN').format(Number(value) || 0) + 'đ';
+    async function loadOrders() {
+      try {
+        const response = await fetch('/client/api/orders', {credentials:'same-origin'});
+        const data = await response.json();
+        if (response.status === 401) { ordersMessage.innerHTML = 'Vui lòng <a href="/client/login.html">đăng nhập</a> để xem đơn hàng.'; return; }
+        if (!response.ok || !data.ok) throw new Error(data.error || 'Không thể tải lịch sử đơn hàng.');
+        ordersMessage.hidden = data.orders.length > 0;
+        ordersMessage.textContent = data.orders.length ? '' : 'Bạn chưa có đơn hàng nào.';
+        orderList.innerHTML = data.orders.map(order => {
+          const items = order.items.map(item => `<li>${esc(item.name)} × ${Number(item.quantity)} — ${money(Number(item.price) * Number(item.quantity))}</li>`).join('');
+          const cancel = order.status === 'pending' ? `<button class="btn btn-secondary" data-cancel="${Number(order.id)}">Hủy đơn</button>` : '';
+          return `<article class="order-card"><div class="order-heading"><h2>Đơn hàng #${Number(order.id)}</h2><span class="role-badge">${esc(order.status)}</span></div><p class="muted">${esc(order.created_at || '')}</p><ul>${items}</ul><p><strong>Tổng cộng: ${money(order.total)}</strong></p><p>Người nhận: ${esc(order.receiver_name)} · ${esc(order.receiver_phone)}</p><p>Địa chỉ: ${esc(order.receiver_address)}</p>${cancel}</article>`;
+        }).join('');
+      } catch (error) { ordersMessage.hidden = false; ordersMessage.className = 'status-banner is-error'; ordersMessage.textContent = error.message; }
+    }
+    orderList.addEventListener('click', async event => {
+      const button = event.target.closest('[data-cancel]'); if (!button) return;
+      const id = Number(button.dataset.cancel);
+      if (!confirm(`Bạn muốn hủy đơn hàng #${id}?`)) return;
+      button.disabled = true;
+      try {
+        const response = await fetch(`/client/api/orders/${id}/cancel`, {method:'POST', credentials:'same-origin'});
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || 'Không thể hủy đơn hàng.');
+        await loadOrders();
+      } catch (error) { alert(error.message); button.disabled = false; }
+    });
+    loadOrders();
+  </script>
+</body>
+</html>
