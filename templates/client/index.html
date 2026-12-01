@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Milky Leaf - Trang chủ</title>
   <link rel="stylesheet" href="../../static/css/client.css" />
+  <link rel="stylesheet" href="../../static/css/shop-enhancements.css" />
 </head>
 <body class="home-page">
   <header class="site-header">
@@ -13,78 +14,50 @@
       <a class="active" href="index.html">Trang chủ</a>
       <a href="storeproduct.html">Sản phẩm</a>
       <a href="checkout.html">Giỏ hàng</a>
+      <a href="orders.html">Đơn hàng của tôi</a>
     </nav>
     <div class="auth-actions">
       <a class="btn btn-secondary" href="login.html">Đăng nhập</a>
       <a class="btn btn-secondary" href="register.html">Đăng ký</a>
     </div>
   </header>
-
   <main>
     <section class="hero">
       <div class="hero-content">
         <p class="eyebrow">Milky Leaf Tea House</p>
         <h1>Trà sữa tươi mỗi ngày</h1>
-        <p class="hero-text">
-          Khám phá menu trà sữa, topping và combo được pha tươi. Đặt hàng nhanh,
-          theo dõi đơn và nhận ưu đãi theo mùa.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="storeproduct.html">Xem sản phẩm</a>
-          <a class="btn btn-secondary" href="checkout.html">Đặt hàng ngay</a>
-        </div>
+        <p class="hero-text">Khám phá menu trà sữa, topping và combo được pha tươi. Đặt hàng nhanh và theo dõi đơn hàng.</p>
+        <div class="hero-actions"><a class="btn btn-primary" href="storeproduct.html">Xem sản phẩm</a><a class="btn btn-secondary" href="checkout.html">Đặt hàng ngay</a></div>
       </div>
-      <div class="hero-visual" aria-hidden="true">
-        <span>🧋</span>
-      </div>
+      <div class="hero-visual" aria-hidden="true"><span>🧋</span></div>
     </section>
-
     <section class="section">
-      <div class="section-head">
-        <h2>Sản phẩm nổi bật</h2>
-        <a href="storeproduct.html">Xem tất cả</a>
-      </div>
+      <div class="section-head"><h2>Sản phẩm nổi bật</h2><a href="storeproduct.html">Xem tất cả</a></div>
       <div class="status-banner" id="client-banner" role="alert" hidden></div>
-
       {% if products %}
       <div class="product-grid">
         {% for product in products %}
-        <article class="product-card">
-          <div class="product-image tea-{{ loop.index0 % 4 + 1 }}">
-            {% if product.image_url and product.image_url.strip() %}
-            <img src="{{ product.image_url }}" alt="{{ product.name }}"
-                 onerror="this.onerror=null;this.replaceWith(document.createTextNode('🧋'))" />
-            {% else %}🧋{% endif %}
-          </div>
-          <h3>{{ product.name }}</h3>
+        <article class="product-card {% if product.stock <= 0 %}is-out-of-stock{% endif %}">
+          <a href="/client/product/{{ product.id }}" aria-label="Xem chi tiết {{ product.name }}">
+            <div class="product-image tea-{{ loop.index0 % 4 + 1 }}">
+              {% if product.image_url and product.image_url.strip() %}<img src="{{ product.image_url }}" alt="{{ product.name }}" />{% else %}🧋{% endif %}
+            </div>
+          </a>
+          <p class="category-label">{{ product.category or 'Khác' }}</p>
+          <h3><a href="/client/product/{{ product.id }}">{{ product.name }}</a></h3>
           <p class="price">{{ '{:,.0f}'.format(product.price).replace(',', '.') }}đ</p>
-          <p class="stock">Còn {{ product.stock }} ly</p>
-          <button class="btn btn-small" type="button"
-                  onclick="addToCart({{ product.id }}, this)">Thêm vào giỏ</button>
+          <p class="stock">{% if product.stock <= 0 %}<strong>Tạm hết hàng</strong>{% else %}Còn {{ product.stock }} ly{% endif %}</p>
+          <a class="btn btn-secondary" href="/client/product/{{ product.id }}">Chi tiết</a>
+          <button class="btn btn-small" type="button" onclick="addToCart({{ product.id }}, this)" {% if product.stock <= 0 %}disabled{% endif %}>{% if product.stock <= 0 %}Tạm hết hàng{% else %}Thêm vào giỏ{% endif %}</button>
         </article>
         {% endfor %}
       </div>
       {% else %}
-      <div class="grid-empty">
-        <strong>Hiện chưa có sản phẩm nổi bật còn hàng.</strong>
-        <p>Vui lòng xem toàn bộ danh mục hoặc quay lại sau nhé.</p>
-        <a class="btn btn-small" href="storeproduct.html">Xem sản phẩm</a>
-      </div>
+      <div class="grid-empty"><strong>Hiện chưa có sản phẩm.</strong><p>Vui lòng quay lại sau nhé.</p></div>
       {% endif %}
     </section>
-
-    <section class="section about">
-      <h2>Về Milky Leaf</h2>
-      <p>
-        Milky Leaf chọn nguyên liệu tươi, cân bằng vị ngọt và topping thủ công.
-        Mỗi ly được pha theo đơn để giữ hương vị tốt nhất.
-      </p>
-    </section>
   </main>
-
-  <footer class="site-footer">
-    <p>© 2026 Milky Leaf. All rights reserved.</p>
-  </footer>
+  <footer class="site-footer"><p>© 2026 Milky Leaf. All rights reserved.</p></footer>
   <script src="../../static/js/client.js"></script>
 </body>
 </html>

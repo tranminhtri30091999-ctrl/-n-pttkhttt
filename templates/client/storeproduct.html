@@ -16,54 +16,41 @@
       <a href="checkout.html">Giỏ hàng</a>
       <a href="orders.html">Đơn hàng của tôi</a>
     </nav>
-    <div class="auth-actions">
-      <a class="btn btn-secondary" href="login.html">Đăng nhập</a>
-      <a class="btn btn-secondary" href="register.html">Đăng ký</a>
-    </div>
+    <div class="auth-actions"><a class="btn btn-secondary" href="login.html">Đăng nhập</a><a class="btn btn-secondary" href="register.html">Đăng ký</a></div>
   </header>
   <main>
     <section class="section">
-      <div class="section-head">
-        <h1>Sản phẩm</h1>
-        <p>Tìm theo tên, lọc theo danh mục và khoảng giá.</p>
-      </div>
+      <div class="section-head"><h1>Sản phẩm</h1><p>Tìm theo tên, lọc theo danh mục và khoảng giá.</p></div>
       <form class="filter-bar" action="storeproduct.html" method="get">
-        <input type="search" name="q" placeholder="Tìm theo tên hoặc mô tả" value="{{ filters.q }}" aria-label="Tìm kiếm" />
+        <input type="search" name="q" placeholder="Tìm theo tên hoặc mô tả" value="{{ filters.q }}" />
         <select name="category" aria-label="Danh mục">
           <option value="">Tất cả danh mục</option>
-          {% for category in categories %}
-          <option value="{{ category }}" {% if filters.category == category %}selected{% endif %}>{{ category }}</option>
-          {% endfor %}
+          {% for category in categories %}<option value="{{ category }}" {% if filters.category == category %}selected{% endif %}>{{ category }}</option>{% endfor %}
         </select>
         <input type="number" name="min_price" placeholder="Giá từ" min="0" step="any" value="{{ filters.min_price }}" />
         <input type="number" name="max_price" placeholder="Giá đến" min="0" step="any" value="{{ filters.max_price }}" />
-        <div class="filter-actions">
-          <button class="btn btn-primary" type="submit">Lọc</button>
-          {% if filters.q or filters.category or filters.min_price or filters.max_price %}<a class="btn btn-secondary" href="storeproduct.html">Xóa lọc</a>{% endif %}
-        </div>
+        <div class="filter-actions"><button class="btn btn-primary" type="submit">Lọc</button>{% if filters.q or filters.category or filters.min_price or filters.max_price %}<a class="btn btn-secondary" href="storeproduct.html">Xóa lọc</a>{% endif %}</div>
       </form>
       <div class="status-banner" id="client-banner" role="alert" hidden></div>
       {% if products %}
       <div class="product-grid">
         {% for product in products %}
-        <article class="product-card">
+        <article class="product-card {% if product.stock <= 0 %}is-out-of-stock{% endif %}">
           <a href="/client/product/{{ product.id }}" aria-label="Xem chi tiết {{ product.name }}">
             <div class="product-image tea-{{ loop.index0 % 4 + 1 }}">
-              {% if product.image_url and product.image_url.strip() %}<img src="{{ product.image_url }}" alt="{{ product.name }}" onerror="this.onerror=null;this.replaceWith(document.createTextNode('🧋'))" />{% else %}🧋{% endif %}
+              {% if product.image_url and product.image_url.strip() %}<img src="{{ product.image_url }}" alt="{{ product.name }}" />{% else %}🧋{% endif %}
             </div>
           </a>
           <p class="category-label">{{ product.category or 'Khác' }}</p>
           <h3><a href="/client/product/{{ product.id }}">{{ product.name }}</a></h3>
           <p class="price">{{ '{:,.0f}'.format(product.price).replace(',', '.') }}đ</p>
-          <p class="stock">Còn {{ product.stock }} ly</p>
+          <p class="stock">{% if product.stock <= 0 %}<strong>Tạm hết hàng</strong>{% else %}Còn {{ product.stock }} ly{% endif %}</p>
           <a class="btn btn-secondary" href="/client/product/{{ product.id }}">Chi tiết</a>
-          <button class="btn btn-small" type="button" onclick="addToCart({{ product.id }}, this)">Thêm vào giỏ</button>
+          <button class="btn btn-small" type="button" onclick="addToCart({{ product.id }}, this)" {% if product.stock <= 0 %}disabled{% endif %}>{% if product.stock <= 0 %}Tạm hết hàng{% else %}Thêm vào giỏ{% endif %}</button>
         </article>
         {% endfor %}
       </div>
-      {% else %}
-      <div class="grid-empty"><strong>Không có sản phẩm nào phù hợp.</strong><p>Thử thay đổi hoặc xóa bớt bộ lọc nhé.</p><a class="btn btn-small" href="storeproduct.html">Xóa bộ lọc</a></div>
-      {% endif %}
+      {% else %}<div class="grid-empty"><strong>Không có sản phẩm nào phù hợp.</strong><p>Thử thay đổi hoặc xóa bớt bộ lọc nhé.</p></div>{% endif %}
     </section>
   </main>
   <footer class="site-footer"><p>© 2026 Milky Leaf. All rights reserved.</p></footer>

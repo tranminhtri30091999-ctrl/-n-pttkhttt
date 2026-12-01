@@ -2,7 +2,6 @@
 
 import math
 import re
-import sqlite3
 
 from database.db_helper import get_db
 
@@ -38,10 +37,10 @@ def get_user_status(user_id):
 
 
 def list_products(search="", min_price="", max_price="", category=""):
-    """List in-stock customer products with name, description, price and category filters."""
+    """Trả về mọi sản phẩm để hết hàng vẫn được hiển thị và mờ nút mua."""
     db = get_db()
     try:
-        clauses = ["stock > 0"]
+        clauses = []
         params = []
         keyword = (search or "").strip()
         if keyword:
@@ -60,10 +59,11 @@ def list_products(search="", min_price="", max_price="", category=""):
         if category:
             clauses.append("category = ?")
             params.append(category)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         rows = db.execute(
             f"""SELECT id, name, price, stock, description, image_url,
                        COALESCE(NULLIF(TRIM(category), ''), 'Khác') AS category
-                  FROM products WHERE {' AND '.join(clauses)} ORDER BY id""",
+                  FROM products {where} ORDER BY id""",
             params,
         ).fetchall()
         return {"ok": True, "products": [dict(row) for row in rows]}
