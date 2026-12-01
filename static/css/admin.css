@@ -602,7 +602,7 @@ table.data {
 
 .invoice-sheet {
   background: #fff;
-  width: min(460px, 100%);
+  width: min(680px, 100%);
   max-height: 90vh;
   overflow-y: auto;
   border-radius: 1rem;
@@ -640,6 +640,14 @@ table.data {
   color: var(--muted);
   display: block;
   font-size: 0.8rem;
+}
+
+.inv-meta b {
+  overflow-wrap: anywhere;
+}
+
+.inv-address {
+  grid-column: 1 / -1;
 }
 
 .inv-table {
