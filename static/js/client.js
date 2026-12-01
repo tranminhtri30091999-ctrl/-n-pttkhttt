@@ -199,6 +199,15 @@ async function addToCart(productId, button) {
   }
 }
 
+// Nút "Thêm vào giỏ" khai báo qua data-add-to-cart (không dùng inline onclick để
+// trình soạn thảo không phải parse cú pháp Jinja {{ ... }} trong attribute).
+document.addEventListener('click', function (event) {
+  const target = event.target;
+  const button = target && target.closest ? target.closest('[data-add-to-cart]') : null;
+  if (!button) return;
+  addToCart(Number(button.dataset.addToCart), button);
+});
+
 document.addEventListener('DOMContentLoaded', function () {
   refreshAuthUI();
   if (!document.getElementById('cart-list')) {
