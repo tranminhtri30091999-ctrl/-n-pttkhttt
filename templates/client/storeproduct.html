@@ -58,7 +58,7 @@
           <p class="price">{{ '{:,.0f}'.format(product.price).replace(',', '.') }}đ</p>
           <p class="stock">Còn {{ product.stock }} ly</p>
           <button class="btn btn-small" type="button"
-                  onclick="addToCart({{ product.id }}, this)">Mua ngay</button>
+                  data-add-to-cart="{{ product.id }}">Mua ngay</button>
         </article>
         {% endfor %}
       </div>

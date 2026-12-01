@@ -34,9 +34,6 @@
           <a class="btn btn-secondary" href="checkout.html">Đặt hàng ngay</a>
         </div>
       </div>
-      <div class="hero-visual" aria-hidden="true">
-        <span>🧋</span>
-      </div>
     </section>
 
     <section class="section">
@@ -60,7 +57,7 @@
           <p class="price">{{ '{:,.0f}'.format(product.price).replace(',', '.') }}đ</p>
           <p class="stock">Còn {{ product.stock }} ly</p>
           <button class="btn btn-small" type="button"
-                  onclick="addToCart({{ product.id }}, this)">Thêm vào giỏ</button>
+                  data-add-to-cart="{{ product.id }}">Thêm vào giỏ</button>
         </article>
         {% endfor %}
       </div>
