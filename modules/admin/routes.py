@@ -90,6 +90,22 @@ def logout():
     return jsonify({"ok": True})
 
 
+@admin_bp.route("/register", methods=["POST"])
+def register():
+    """Đăng ký công khai: luôn tạo tài khoản customer và đăng nhập ngay."""
+    json_body = request.get_json(silent=True)
+    data = json_body if isinstance(json_body, dict) else request.form
+    result = services.register_user(data)
+    if not result.get("ok"):
+        return _json_response(result)
+
+    user = result["user"]
+    session["user_id"] = user["id"]
+    session["username"] = user["username"]
+    session["role"] = user["role"]
+    return _json_response(result)
+
+
 @admin_bp.route("/me", methods=["GET"])
 @login_required
 def me():

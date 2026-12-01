@@ -8,6 +8,9 @@ from database.db_helper import get_db
 
 VALID_ROLES = ("admin", "staff", "customer")
 USER_SELECT_COLUMNS = "id, username, role, is_active, created_at"
+MIN_USERNAME_LENGTH = 3
+MAX_USERNAME_LENGTH = 32
+MIN_PASSWORD_LENGTH = 6
 
 
 def _error_result(message, status=400):
@@ -99,8 +102,73 @@ def list_users():
         db.close()
 
 
+def _create_user(username, password, role, is_active=1, exists_error="Username already exists"):
+    """Tạo bản ghi người dùng; trả về (kết quả, user) với user là None khi lỗi."""
+    db = get_db()
+    try:
+        try:
+            cursor = db.execute(
+                "INSERT INTO users (username, password_hash, role, is_active)"
+                " VALUES (?, ?, ?, ?)",
+                (username, generate_password_hash(password), role, is_active),
+            )
+            db.commit()
+        except sqlite3.IntegrityError:
+            db.rollback()
+            return _error_result(exists_error, 409), None
+
+        row = _fetch_user(db, cursor.lastrowid)
+        return {"ok": True}, _row_to_user(row)
+    finally:
+        db.close()
+
+
+def _validate_credentials(username, password):
+    """Kiểm tra định dạng tên đăng nhập và mật khẩu; trả về lỗi nếu không hợp lệ."""
+    if len(username) < MIN_USERNAME_LENGTH:
+        return _error_result(
+            f"Tên đăng nhập cần ít nhất {MIN_USERNAME_LENGTH} ký tự", 400
+        )
+    if len(username) > MAX_USERNAME_LENGTH:
+        return _error_result(
+            f"Tên đăng nhập tối đa {MAX_USERNAME_LENGTH} ký tự", 400
+        )
+    if any(ch.isspace() for ch in username):
+        return _error_result("Tên đăng nhập không được chứa khoảng trắng", 400)
+    if len(password) < MIN_PASSWORD_LENGTH:
+        return _error_result(
+            f"Mật khẩu cần ít nhất {MIN_PASSWORD_LENGTH} ký tự", 400
+        )
+    return None
+
+
+def register_user(payload):
+    """Đăng ký tài khoản khách hàng mới (luôn gắn vai trò customer)."""
+    payload = payload or {}
+    username = (payload.get("username") or "").strip()
+    password = payload.get("password") or ""
+
+    if not username or not password:
+        return _error_result("Tên đăng nhập và mật khẩu là bắt buộc", 400)
+
+    error = _validate_credentials(username, password)
+    if error:
+        return error
+
+    result, user = _create_user(
+        username,
+        password,
+        role="customer",
+        is_active=1,
+        exists_error="Tên đăng nhập đã tồn tại",
+    )
+    if not result.get("ok"):
+        return result
+    return {"ok": True, "user": user}
+
+
 def create_user(payload):
-    """Kiểm tra dữ liệu và tạo tài khoản mới."""
+    """Kiểm tra dữ liệu và tạo tài khoản mới (quản trị viên)."""
     payload = payload or {}
     username = (payload.get("username") or "").strip()
     password = payload.get("password") or ""
@@ -117,23 +185,10 @@ def create_user(payload):
         if err:
             return _error_result(err, 400)
 
-    db = get_db()
-    try:
-        try:
-            cursor = db.execute(
-                "INSERT INTO users (username, password_hash, role, is_active)"
-                " VALUES (?, ?, ?, ?)",
-                (username, generate_password_hash(password), role, is_active),
-            )
-            db.commit()
-        except sqlite3.IntegrityError:
-            db.rollback()
-            return _error_result("Username already exists", 409)
-
-        row = _fetch_user(db, cursor.lastrowid)
-        return {"ok": True, "user": _row_to_user(row)}
-    finally:
-        db.close()
+    result, user = _create_user(username, password, role, is_active)
+    if not result.get("ok"):
+        return result
+    return {"ok": True, "user": user}
 
 
 def update_user(user_id, payload, actor_id=None):
