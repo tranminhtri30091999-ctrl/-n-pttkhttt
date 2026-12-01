@@ -170,3 +170,8 @@ def create_order():
 @client_bp.route("/client/login.html")
 def login_page():
     return render_template("client/login.html")
+
+
+@client_bp.route("/client/register.html")
+def register_page():
+    return render_template("client/register.html")

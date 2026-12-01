@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Milky Leaf - Đăng ký</title>
+  <link rel="stylesheet" href="../../static/css/client.css" />
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html">🧋 Milky Leaf</a>
+    <nav class="site-nav">
+      <a href="index.html">Trang chủ</a>
+      <a href="storeproduct.html">Sản phẩm</a>
+      <a href="checkout.html">Giỏ hàng</a>
+    </nav>
+    <div class="auth-actions">
+      <a class="btn btn-secondary" href="login.html">Đăng nhập</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="section checkout">
+      <h1>Đăng ký tài khoản</h1>
+      <p>Tạo tài khoản khách hàng để đặt hàng tại Milky Leaf.</p>
+      <form class="checkout-form" id="register-form">
+        <div class="status-banner is-error" id="register-error" role="alert" hidden></div>
+        <label>
+          Tên đăng nhập
+          <input type="text" name="username" required minlength="3" maxlength="32"
+                 autocomplete="username" placeholder="Ít nhất 3 ký tự, không có khoảng trắng" />
+        </label>
+        <label>
+          Mật khẩu
+          <input type="password" name="password" required minlength="6" autocomplete="new-password"
+                 placeholder="Ít nhất 6 ký tự" />
+        </label>
+        <label>
+          Nhập lại mật khẩu
+          <input type="password" name="confirm_password" required minlength="6" autocomplete="new-password" />
+        </label>
+        <p class="login-note">Tài khoản mới luôn có vai trò khách hàng.</p>
+        <button class="btn btn-primary" type="submit" id="register-submit">Đăng ký</button>
+        <p class="login-note">Đã có tài khoản? <a href="login.html">Đăng nhập</a></p>
+      </form>
+    </section>
+  </main>
+
+  <script src="../../static/js/client.js"></script>
+  <script>
+    const registerForm = document.getElementById('register-form');
+    const registerError = document.getElementById('register-error');
+    const registerSubmit = document.getElementById('register-submit');
+
+    function showRegisterError(message) {
+      registerError.textContent = message;
+      registerError.hidden = false;
+    }
+
+    registerForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      registerError.hidden = true;
+      registerError.textContent = '';
+
+      const username = this.username.value.trim();
+      const password = this.password.value;
+      const confirmPassword = this.confirm_password.value;
+
+      if (username.length < 3) {
+        showRegisterError('Tên đăng nhập cần ít nhất 3 ký tự.');
+        return;
+      }
+      if (/\s/.test(username)) {
+        showRegisterError('Tên đăng nhập không được chứa khoảng trắng.');
+        return;
+      }
+      if (password.length < 6) {
+        showRegisterError('Mật khẩu cần ít nhất 6 ký tự.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        showRegisterError('Mật khẩu nhập lại không khớp.');
+        return;
+      }
+
+      registerSubmit.disabled = true;
+      try {
+        const response = await fetch('/admin/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ username, password })
+        });
+        let data = {};
+        try {
+          data = await response.json();
+        } catch (e) {
+          data = { ok: false, error: 'Lỗi máy chủ (' + response.status + ')' };
+        }
+        if (!response.ok || !data.ok) {
+          showRegisterError(data.error || 'Đăng ký thất bại');
+          registerSubmit.disabled = false;
+          return;
+        }
+        localStorage.setItem('milkyLeafRole', data.user.role);
+        window.location.href = 'index.html';
+      } catch (error) {
+        showRegisterError('Không kết nối được backend. Hãy chạy python app.py và mở http://127.0.0.1:5000/client/register.html');
+        registerSubmit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
