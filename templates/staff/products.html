@@ -337,12 +337,15 @@
         const data = await api('/staff/api/products/' + id, { method: 'DELETE' });
         if (!data.ok) {
           showStatus(data.error || 'Xóa sản phẩm thất bại', true);
+          statusBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          alert('❌ ' + (data.error || 'Xóa sản phẩm thất bại'));
           return;
         }
         if (String(form.id.value) === String(id)) {
           resetForm();
         }
         showStatus(`Đã xóa sản phẩm ${label}.`);
+        statusBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
         loadProducts();
       } catch (error) { /* redirect handled in api() */ }
     }
